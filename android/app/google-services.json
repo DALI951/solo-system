@@ -52,6 +52,22 @@
       },
       "oauth_client": [
         {
+          "client_id": "706687524703-79p9ad0eujqembkok8ardm1u614l9f05.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.dali.solosystem.solo_system",
+            "certificate_hash": "5d9cf6d30f9b56a2b009cd8b87aa9b7f0ea63683"
+          }
+        },
+        {
+          "client_id": "706687524703-jhfvaibt3eiourmq3h03j96igt0qtdk6.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.dali.solosystem.solo_system",
+            "certificate_hash": "d215f569b8300a279ac265fdc4825c6b28d70258"
+          }
+        },
+        {
           "client_id": "706687524703-l8nboplulqotabpkcfn77p0b1tqk3d04.apps.googleusercontent.com",
           "client_type": 3
         }

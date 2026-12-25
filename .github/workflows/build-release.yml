@@ -29,6 +29,23 @@ jobs:
           channel: 'stable'
           cache: true
 
+      - name: Configure permanent Android release keystore
+        env:
+          SOLO_KEYSTORE_B64: ${{ secrets.SOLO_KEYSTORE_B64 }}
+          SOLO_KEYSTORE_PASSWORD: ${{ secrets.SOLO_KEYSTORE_PASSWORD }}
+          SOLO_KEY_ALIAS: ${{ secrets.SOLO_KEY_ALIAS }}
+          SOLO_KEY_PASSWORD: ${{ secrets.SOLO_KEY_PASSWORD }}
+        run: |
+          if [ -n "$SOLO_KEYSTORE_B64" ]; then
+            echo "$SOLO_KEYSTORE_B64" | base64 --decode > android/app/solo-system-release.jks
+            cat <<EOF > android/key.properties
+          storePassword=$SOLO_KEYSTORE_PASSWORD
+          keyPassword=$SOLO_KEY_PASSWORD
+          keyAlias=$SOLO_KEY_ALIAS
+          storeFile=solo-system-release.jks
+          EOF
+          fi
+
       - name: Install dependencies
         run: flutter pub get
 
@@ -67,11 +84,10 @@ jobs:
           name: Solo System ${{ steps.ver.outputs.tag_name }}
           body: |
             ## Solo System ${{ steps.ver.outputs.tag_name }} (Android APK)
-            - **Custom Branded App Icon**: Adaptive Solo System obsidian/cyan/violet crest across all Android densities
-            - **Clothed 3D Body Default + Shirt / Shirtless Toggle**: Sleek dark athletic compression shirt & shorts with holographic cyan target muscle projection (plus 1-tap `SHIRT ON` / `SHIRTLESS` / `MY 3D` switch)
-            - **Real 4-Photo Silhouette Fit & Photo UV Projection**: Analyzes your captured Front/Back photos on-device to fit proportions and project your actual face & outfit onto the 3D mesh (plus optional Tripo3D key support)
-            - **Real Firebase Auth & Cloud Firestore (Zero Preset Data)**: Full Sign Up, Sign In, Password Reset, unique Friend Codes (`SL-XXXXXX`), real friend requests, live Monthly/Yearly Challenges with shareable Invite Codes (`CH-XXXXXX`), and live Friend PR Breakthrough alerts
-            - **Background In-App Auto-Updater**: Android Foreground Service APK downloads with progress/completion notifications, concurrency locks, and Stop/Cancel cleanup
+            - **Google Sign-In + Fixed Auth Flow**: 1-tap `Continue with Google` signed with a permanent release certificate, plus smart `Sign In` / `Create Account` switching when an email already exists
+            - **Cinema-Grade 20-Muscle 3D Anatomy Engine**: Re-sculpted high-definition anatomical mesh with 20 distinct striated muscle groups (Upper/Lower Chest, Front/Side/Rear Delts, Traps, Lats, Mid Back, Lower Back, Biceps, Triceps, Forearms, Upper/Lower Abs, Obliques, Serratus, Glutes, Quads, Hamstrings, Calves), Solo Leveling holographic fiber energy waves, and Tactical Compression Suit + Anatomy X-Ray toggle (zero photo upload required)
+            - **Biomechanical Per-Exercise 3D Animations**: Every single exercise has its own accurate 3D skeletal movement & matching 2D schematic — Standard Push-Ups, Incline Push-Ups, Diamond Push-Ups, Pike Push-Ups, Bench/Bar Dips, Pull-Ups, Chin-Ups, Inverted Rows, Towel/Dumbbell Bicep Curls, Bodyweight Squats, Bulgarian Split Squats, Lunges, Glute Bridges, Calf Raises, Forearm Plank, Side Plank, Leg Raises, and Superman Extensions — with live concentric muscle-glow surges and auto-framed coaching camera
+            - **Real Cloud Social & Background Auto-Updater**: Live Firebase Friends, Monthly/Yearly Challenges, PR Breakthrough alerts, and Android Foreground Service APK updates
           files: dist/SoloSystem-v${{ steps.ver.outputs.app_version }}-android.apk
           make_latest: true
         env:
