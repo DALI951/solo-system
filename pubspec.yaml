@@ -1,0 +1,29 @@
+name: solo_system
+description: "Solo System — AI-assisted bodyweight & calisthenics progression app with 3D anatomical body scan, dynamic callouts, and monthly/yearly friend challenges."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.13.4
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  http: ^1.2.2
+  path_provider: ^2.1.5
+  webview_flutter: ^4.10.0
+  webview_flutter_android: ^4.3.0
+  image_picker: ^1.1.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/viewer/anatomy.html
+    - assets/viewer/anatomy3d.js
+    - assets/viewer/human_mesh.js

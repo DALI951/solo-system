@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SOLO SYSTEM — Flagship Layout 02 &amp; Sculpted 3D Anatomy</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- TOP WORKSPACE SHELL -->
+  <header class="studio-header">
+    <div class="brand-block">
+      <div class="brand-mark">SL</div>
+      <div>
+        <div class="brand-title">SOLO SYSTEM <span style="color:var(--cyan);font-weight:600">// LAYOUT 02 FLAGSHIP</span></div>
+        <div class="brand-sub">Continuous 26K Sculpted 3D Anatomy • Dynamic 3D-Tracked Callouts • UI Prototype</div>
+      </div>
+    </div>
+
+    <nav class="nav-pills" id="topNav">
+      <button class="nav-pill active" data-section="layouts">Home (Layout 02)</button>
+      <button class="nav-pill" data-section="workout">Active Workout (3D / 2D)</button>
+      <button class="nav-pill" data-section="challenges">Challenges &amp; PR Alerts</button>
+      <button class="nav-pill" data-section="onboarding">Intake &amp; 4-Side Scan</button>
+    </nav>
+
+    <div class="header-actions">
+      <button class="sim-btn" id="btnSimFriendPR" title="Simulate a friend breaking their PR">⚡ Test Friend PR</button>
+      <button class="sim-btn cyan" id="btnSimBreakthrough" title="Simulate AI detecting 3 Easy sessions">🔓 Test AI PR Trial</button>
+    </div>
+  </header>
+
+  <main class="studio-main">
+    <!-- ================= SECTION 1: FLAGSHIP LAYOUT 02 (+ OPTIONAL 10-LAYOUT ARCHIVE) ================= -->
+    <section id="sec-layouts">
+      <div class="layouts-toolbar">
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+          <div class="view-mode-switch" id="viewModeSwitch">
+            <button class="view-mode-btn active" data-mode="focus">Flagship Interactive (Layout 02)</button>
+            <button class="view-mode-btn" data-mode="grid">Compare All 10 Archive</button>
+          </div>
+          <span style="font-size:12px;color:var(--text-muted);" id="modeHint">
+            Drag the sculpted 3D body to spin 360° (Back callouts auto-lock!) • Tap any muscle to inspect.
+          </span>
+        </div>
+
+        <div class="layout-chip-strip" id="quickBodyControls">
+          <button class="layout-chip active" data-global-layer="targets">Targets</button>
+          <button class="layout-chip" data-global-layer="recovery">Recovery Map</button>
+          <button class="layout-chip" id="btnGlobalAutoSpin">Auto-Spin: OFF</button>
+        </div>
+      </div>
+
+      <!-- Full Interactive Flagship Workspace (DEFAULT!) -->
+      <div class="focus-workspace" id="focusWorkspace">
+        <aside class="focus-sidebar">
+          <div class="panel-eyebrow">Selected Direction</div>
+          <div id="focusLayoutList" style="display:flex;flex-direction:column;gap:6px;"></div>
+        </aside>
+
+        <div id="focusPhoneMount"></div>
+
+        <aside class="focus-inspector" id="focusInspector"></aside>
+      </div>
+
+      <!-- Optional 10-Card Archive Grid -->
+      <div class="gallery-grid" id="galleryGrid" style="display:none;"></div>
+    </section>
+
+    <!-- ================= SECTION 2: ACTIVE WORKOUT (3D / 2D DEMO) ================= -->
+    <section id="sec-workout" style="display:none;">
+      <div class="subflow-workspace">
+        <div id="workoutPhoneMount"></div>
+        <div class="flow-explainer">
+          <div class="panel-eyebrow">Active Training Experience</div>
+          <h2>Continuous Sculpted 3D Rig + Adaptive PR Progression</h2>
+          <p style="font-size:13.5px;color:var(--text-muted);line-height:1.6;">
+            The <strong style="color:#fff">same seamless 26K-triangle sculpted human mesh</strong> bends smoothly across 11 anatomical joints via GPU Linear Blend Skinning to demonstrate every exercise with concentric muscle-fiber glow, <strong style="color:var(--cyan)">0.5× slow-motion</strong>, orbit camera, and a crisp <strong style="color:var(--cyan)">2D Schematic</strong> battery-saver fallback.
+          </p>
+          <div class="spec-pill-list">
+            <span class="spec-pill">Seamless GPU Skinning</span>
+            <span class="spec-pill">Drag 360° Camera</span>
+            <span class="spec-pill">0.5× Slow-Mo</span>
+            <span class="spec-pill">2D Schematic Mode</span>
+            <span class="spec-pill">3× Easy → PR Trial</span>
+          </div>
+          <div class="inspector-card">
+            <h4>Switch Exercise Demo &amp; Test Early PR Trigger</h4>
+            <p>
+              Select an exercise below, or tap <strong style="color:#a7f3d0">"Too Easy"</strong> + <strong style="color:#fff">"Complete Set"</strong> 3 times inside the phone to trigger an AI Breakthrough PR Trial ahead of your monthly PR schedule.
+            </p>
+            <div class="control-row" id="woExerciseSwitcher">
+              <button class="ctrl-btn active" data-wo-ex="pushup">Push-Ups</button>
+              <button class="ctrl-btn" data-wo-ex="squat">Bodyweight Squats</button>
+              <button class="ctrl-btn" data-wo-ex="pullup">Pull-Ups</button>
+              <button class="ctrl-btn" data-wo-ex="plank">Forearm Plank</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= SECTION 3: CHALLENGES & PR ALERTS ================= -->
+    <section id="sec-challenges" style="display:none;">
+      <div class="subflow-workspace">
+        <div id="challengesPhoneMount"></div>
+        <div class="flow-explainer">
+          <div class="panel-eyebrow">Minimal Social • Zero Feed Bloat</div>
+          <h2>Monthly &amp; Yearly Challenges + Instant PR Alerts</h2>
+          <p style="font-size:13.5px;color:var(--text-muted);line-height:1.6;">
+            Everyone trains on their own tailored program while competing in shared Weekly, Monthly, or Yearly Challenges across <strong style="color:#fff">Total Volume</strong>, <strong style="color:#fff">Peak Single-Set PR</strong>, or <strong style="color:#fff">Most Improved (% Growth)</strong>.
+          </p>
+          <div class="inspector-card">
+            <h4>Privacy Guarantee</h4>
+            <p>
+              Height, weight, injuries, and 4-side scan photos remain strictly private. Friends only see shared challenge standings and PR breakthrough alerts.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= SECTION 4: SMART INTAKE & 4-SIDE BODY SCAN ================= -->
+    <section id="sec-onboarding" style="display:none;">
+      <div class="subflow-workspace">
+        <div id="onboardingPhoneMount"></div>
+        <div class="flow-explainer">
+          <div class="panel-eyebrow">Day-1 Personalization &amp; Clothed-Photo Scan</div>
+          <h2>Smart Intake → Awakening Max Test → 4-Side Scan</h2>
+          <p style="font-size:13.5px;color:var(--text-muted);line-height:1.6;">
+            Test all 3 tabs inside the phone preview. Step 3 shows how the real app handles <strong style="color:#fff">clothed 4-side photos</strong> cleanly without requiring shirtless scans.
+          </p>
+          <div class="inspector-card">
+            <h4>How Clothed Photos Work in Production</h4>
+            <p>
+              1. <strong style="color:#fff">Fitted Wear Guidance</strong>: Camera guides users to wear a fitted t-shirt &amp; shorts (never forcing shirtless photos).<br/>
+              2. <strong style="color:#fff">Clothing-Robust Estimation (SMPL-X + Biometric Priors)</strong>: Instead of blindly tracing loose cloth edges, the model anchors on entered height, weight, sex, and 3D skeletal keypoints through clothes.<br/>
+              3. <strong style="color:#fff">Baggy-Cloth Detection</strong>: If someone wears a bulky hoodie or jacket, the scanner detects excess silhouette variance and prompts a quick fitted-top re-capture.<br/>
+              4. <strong style="color:#fff">Anatomical Muscle Layer Underneath</strong>: Target muscles always highlight cleanly on the underlying anatomical rig fitted to their proportions.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="human_mesh.js"></script>
+  <script src="anatomy3d.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

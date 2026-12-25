@@ -1,0 +1,77 @@
+name: Build & Release Android APK
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-android-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Flutter (stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Static analysis
+        run: flutter analyze
+
+      - name: Run unit tests
+        run: flutter test
+
+      - name: Extract app version from pubspec.yaml
+        id: ver
+        run: |
+          FULL_VER=$(grep '^version:' pubspec.yaml | awk '{print $2}' | tr -d '\r')
+          APP_VER="${FULL_VER%%+*}"
+          echo "app_version=${APP_VER}" >> "$GITHUB_OUTPUT"
+          echo "tag_name=v${APP_VER}" >> "$GITHUB_OUTPUT"
+
+      - name: Build Android Release APK
+        run: flutter build apk --release
+
+      - name: Prepare release APK artifact
+        run: |
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/SoloSystem-v${{ steps.ver.outputs.app_version }}-android.apk"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SoloSystem-v${{ steps.ver.outputs.app_version }}-android
+          path: dist/SoloSystem-v${{ steps.ver.outputs.app_version }}-android.apk
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag_name }}
+          name: Solo System ${{ steps.ver.outputs.tag_name }}
+          body: |
+            ## Solo System ${{ steps.ver.outputs.tag_name }} (Android APK)
+            - **Flagship Layout 02 (Floating Callout Radar)** with organic sculpted 3D anatomical body & live 3D-tracked Front/Back muscle callouts
+            - **Smart Full Intake + Auto-Scaling Awakening Max Test + 4-Side Body Scan** (clothed-photo friendly)
+            - **Active Workout 3D/2D Demos** with GPU-skinned Push-Ups, Squats, Pull-Ups & Plank, rest timer, and Monthly / 3× Easy AI PR Trials
+            - **Monthly & Yearly Friend Challenges** (Total Volume, Peak PR, Most Improved %) + minimal PR breakthrough alerts
+            - **Background In-App Auto-Updater**: Foreground Service APK downloads with progress/completion notifications, concurrency locks, and Stop/Cancel cleanup
+          files: dist/SoloSystem-v${{ steps.ver.outputs.app_version }}-android.apk
+          make_latest: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
