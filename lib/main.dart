@@ -1,12 +1,14 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'data/repositories/solo_repository.dart';
 import 'data/services/app_updater_service.dart';
+import 'data/services/firebase_sync_service.dart';
 import 'data/services/storage_service.dart';
 import 'ui/core/theme.dart';
 import 'ui/features/shell/main_shell.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   SystemChrome.setSystemUIOverlayStyle(
@@ -18,9 +20,15 @@ void main() {
     ),
   );
 
+  // Initialize Firebase cleanly (gracefully continues offline if unavailable in tests)
+  try {
+    await Firebase.initializeApp();
+  } catch (_) {}
+
   final repo = SoloRepository(
     storage: StorageService(),
     updater: AppUpdaterService(),
+    firebase: FirebaseSyncService(),
   )..init();
 
   runApp(SoloSystemApp(repo: repo));

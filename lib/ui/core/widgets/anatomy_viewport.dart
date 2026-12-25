@@ -49,11 +49,13 @@ class AnatomyViewport extends StatefulWidget {
     required this.controller,
     required this.initialState,
     this.onMuscleTap,
+    this.onPhotoProportions,
   });
 
   final AnatomyViewportController controller;
   final Map<String, dynamic> initialState;
   final void Function(String muscleKey)? onMuscleTap;
+  final void Function(double shoulderScale, double waistScale)? onPhotoProportions;
 
   @override
   State<AnatomyViewport> createState() => _AnatomyViewportState();
@@ -86,6 +88,12 @@ class _AnatomyViewportState extends State<AnatomyViewport> {
               } else if (data['type'] == 'muscleTap' && widget.onMuscleTap != null) {
                 HapticFeedback.selectionClick();
                 widget.onMuscleTap!(data['muscle'].toString());
+              } else if (data['type'] == 'photoProportions' && widget.onPhotoProportions != null) {
+                final sh = (data['shoulderScale'] as num?)?.toDouble();
+                final wa = (data['waistScale'] as num?)?.toDouble();
+                if (sh != null && wa != null) {
+                  widget.onPhotoProportions!(sh, wa);
+                }
               }
             } catch (_) {}
           },

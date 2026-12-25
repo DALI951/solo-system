@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../data/repositories/solo_repository.dart';
 import '../../../domain/models/update_info.dart';
 import '../../core/theme.dart';
+import '../auth/auth_screen.dart';
 import '../challenges/challenges_screen.dart';
 import '../home/home_screen.dart';
 import '../onboarding/onboarding_screen.dart';
@@ -32,6 +33,10 @@ class _MainShellState extends State<MainShell> {
               child: CircularProgressIndicator(color: SoloColors.cyan),
             ),
           );
+        }
+
+        if (widget.repo.needsAuthGate) {
+          return AuthScreen(repo: widget.repo);
         }
 
         if (!widget.repo.profile.onboardingComplete) {

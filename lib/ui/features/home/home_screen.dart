@@ -103,8 +103,16 @@ class _HomeScreenState extends State<HomeScreen> {
       {'key': 'hamstrings', 'lbl': 'HAMSTRINGS', 'sub': '${rec['hamstrings'] ?? 44}% Rec', 'color': '#f43f5e', 'yPct': 0.66},
     ];
 
+    final p = widget.repo.profile;
+    final clothMode = (p.avatarAppearance == 'photo' && widget.repo.frontPhotoDataUrl == null && widget.repo.backPhotoDataUrl == null)
+        ? (p.scanWithShirt ? 'clothed' : 'shirtless')
+        : p.avatarAppearance;
+
     return {
       'mode': _layerMode,
+      'clothMode': clothMode,
+      if (widget.repo.frontPhotoDataUrl != null) 'frontPhotoDataUrl': widget.repo.frontPhotoDataUrl,
+      if (widget.repo.backPhotoDataUrl != null) 'backPhotoDataUrl': widget.repo.backPhotoDataUrl,
       'exercise': 'idle',
       'showCallouts': true,
       'prMode': widget.repo.prTrial.isTrialReady,
@@ -114,7 +122,7 @@ class _HomeScreenState extends State<HomeScreen> {
       'recoveryMap': rec,
       'calloutsFront': calloutsFront,
       'calloutsBack': calloutsBack,
-      'morph': widget.repo.profile.proportions.toJson(),
+      'morph': p.proportions.toJson(),
     };
   }
 
@@ -440,7 +448,25 @@ class _HomeScreenState extends State<HomeScreen> {
                             },
                           ),
                           _StagePill(
-                            label: 'WAR #2',
+                            label: widget.repo.profile.avatarAppearance == 'shirtless'
+                                ? 'SHIRTLESS'
+                                : (widget.repo.profile.avatarAppearance == 'photo' ? 'MY 3D' : 'SHIRT ON'),
+                            active: true,
+                            textColor: SoloColors.cyan,
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              final cur = widget.repo.profile.avatarAppearance;
+                              final hasPhoto = widget.repo.frontPhotoDataUrl != null || widget.repo.backPhotoDataUrl != null;
+                              final next = cur == 'clothed'
+                                  ? 'shirtless'
+                                  : (cur == 'shirtless' && hasPhoto ? 'photo' : 'clothed');
+                              widget.repo.setAvatarAppearance(next);
+                            },
+                          ),
+                          _StagePill(
+                            label: widget.repo.challenges.isEmpty
+                                ? 'CHALLENGES'
+                                : 'RANK #${widget.repo.challenges.first.myRank()}',
                             active: false,
                             textColor: const Color(0xFFD8B4FE),
                             onTap: widget.onOpenChallenges,

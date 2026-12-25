@@ -87,14 +87,22 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
     final currentPr = widget.repo.profile.prs[ex.prKey] ?? ex.targetReps;
     final prReady = widget.repo.prTrial.isTrialReady;
 
+    final p = widget.repo.profile;
+    final clothMode = (p.avatarAppearance == 'photo' && widget.repo.frontPhotoDataUrl == null && widget.repo.backPhotoDataUrl == null)
+        ? (p.scanWithShirt ? 'clothed' : 'shirtless')
+        : p.avatarAppearance;
+
     final viewerState = {
       'mode': 'targets',
+      'clothMode': clothMode,
+      if (widget.repo.frontPhotoDataUrl != null) 'frontPhotoDataUrl': widget.repo.frontPhotoDataUrl,
+      if (widget.repo.backPhotoDataUrl != null) 'backPhotoDataUrl': widget.repo.backPhotoDataUrl,
       'exercise': ex.demoKey,
       'slowMo': _slowMo,
       'mode2D': _mode2D,
       'prMode': _prAttemptMode,
       'showCallouts': false,
-      'morph': widget.repo.profile.proportions.toJson(),
+      'morph': p.proportions.toJson(),
     };
 
     return SafeArea(

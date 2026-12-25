@@ -67,11 +67,11 @@ jobs:
           name: Solo System ${{ steps.ver.outputs.tag_name }}
           body: |
             ## Solo System ${{ steps.ver.outputs.tag_name }} (Android APK)
-            - **Flagship Layout 02 (Floating Callout Radar)** with organic sculpted 3D anatomical body & live 3D-tracked Front/Back muscle callouts
-            - **Smart Full Intake + Auto-Scaling Awakening Max Test + 4-Side Body Scan** (clothed-photo friendly)
-            - **Active Workout 3D/2D Demos** with GPU-skinned Push-Ups, Squats, Pull-Ups & Plank, rest timer, and Monthly / 3× Easy AI PR Trials
-            - **Monthly & Yearly Friend Challenges** (Total Volume, Peak PR, Most Improved %) + minimal PR breakthrough alerts
-            - **Background In-App Auto-Updater**: Foreground Service APK downloads with progress/completion notifications, concurrency locks, and Stop/Cancel cleanup
+            - **Custom Branded App Icon**: Adaptive Solo System obsidian/cyan/violet crest across all Android densities
+            - **Clothed 3D Body Default + Shirt / Shirtless Toggle**: Sleek dark athletic compression shirt & shorts with holographic cyan target muscle projection (plus 1-tap `SHIRT ON` / `SHIRTLESS` / `MY 3D` switch)
+            - **Real 4-Photo Silhouette Fit & Photo UV Projection**: Analyzes your captured Front/Back photos on-device to fit proportions and project your actual face & outfit onto the 3D mesh (plus optional Tripo3D key support)
+            - **Real Firebase Auth & Cloud Firestore (Zero Preset Data)**: Full Sign Up, Sign In, Password Reset, unique Friend Codes (`SL-XXXXXX`), real friend requests, live Monthly/Yearly Challenges with shareable Invite Codes (`CH-XXXXXX`), and live Friend PR Breakthrough alerts
+            - **Background In-App Auto-Updater**: Android Foreground Service APK downloads with progress/completion notifications, concurrency locks, and Stop/Cancel cleanup
           files: dist/SoloSystem-v${{ steps.ver.outputs.app_version }}-android.apk
           make_latest: true
         env:

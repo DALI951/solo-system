@@ -1,92 +1,223 @@
 rules_version = '2';
 
 // ===============================================================
+// Assumed Data Model — Cheapya Spend & Expense Management Platform
+// ===============================================================
+//
+// This security rules file enforces strict multi-tenant organization
+// isolation, role-based access control (RBAC), full create/update
+// schema validation, and stays well within Firestore's 1,000-expression
+// per-request evaluation limit (including Phase 1 partial evaluation on
+// partial updateDoc writes) for all 12 Cloud Firestore collections:
+//
+// 1. Collection: users/{uid}
+//    Document ID: Firebase Auth UID
+//    Fields:
+//      - uid: string (required, immutable, == {uid}, 1..128 chars)
+//      - email: string (required, valid email, <= 254 chars)
+//      - displayName: string (required, <= 120 chars)
+//      - photoURL: string | null (optional, empty or http(s) URL, <= 2048 chars)
+//      - orgId: string (required, immutable for non-owners, 1..128 chars)
+//      - role: string (required, immutable for non-owners, enum: admin|manager|accountant|employee)
+//      - departmentId: string (required, <= 128 chars)
+//      - createdAt: string | timestamp (required, immutable unless re-bootstrapping deleted org)
+//      - updatedAt: string | timestamp (required)
+//    PII Protection: Strictly readable only by the document owner (uid == request.auth.uid).
+//
+// 2. Collection: orgs/{orgId}
+//    Document ID: Organization ID
+//    Fields:
+//      - id: string (required, immutable, == {orgId}, 1..128 chars)
+//      - name: string (required, 1..150 chars)
+//      - legalName: string (required, <= 200 chars)
+//      - country: string (required, enum: FR|TN|INTL)
+//      - baseCurrency: string (required, enum: EUR|TND|USD|GBP|CHF|MAD)
+//      - siret: string | null (optional, <= 50 chars)
+//      - vatNumber: string | null (optional, <= 50 chars)
+//      - iban: string | null (optional, <= 50 chars)
+//      - bic: string | null (optional, <= 20 chars)
+//      - fiscalYearStart: string (required, 1..30 chars)
+//      - probativeArchiving: bool (required)
+//      - language: string (required, enum: en|fr)
+//      - ownerUid: string (required, immutable, == request.auth.uid on create, 1..128 chars)
+//      - ownerEmail: string (required, valid email, <= 254 chars)
+//      - departments: list<map> (required, <= 100 items)
+//      - projects: list<map> (required, <= 200 items)
+//      - categories: list<map> (required, <= 100 items)
+//      - taxRates: list<map> (required, <= 50 items)
+//      - vehicles: list<map> (required, <= 100 items)
+//      - perDiemRates: list<map> (required, <= 200 items)
+//      - policies: list<map> (required, <= 100 items)
+//      - approvalRules: list<map> (required, <= 50 items)
+//      - accountingConfig: map (required, validated keys & values)
+//      - fxRates: map (required, currency code -> positive number <= 100000)
+//      - demoSeededAt: string | timestamp | null (optional)
+//      - createdAt: string | timestamp (required, immutable except owner demo reset)
+//      - updatedAt: string | timestamp (required)
+//
+// 3. Subcollection: orgs/{orgId}/members/{memberId}
+//    Document ID: Member ID (or Auth UID for invited/active users)
+//    Fields: id (immutable), orgId? (== {orgId}), uid?, email, displayName, title,
+//            role, departmentId, managerId?, iban?, bic?, defaultVehicleId?,
+//            avatarColor, status (active|invited|disabled), createdAt (immutable)
+//
+// 4. Subcollection: orgs/{orgId}/expenses/{expenseId}
+//    Document ID: Expense ID
+//    Fields: id (immutable), orgId (immutable, == {orgId}), type, ownerId (immutable
+//            for non-finance/admin), ownerName, departmentId, projectId?, reportId?,
+//            merchant, description, date, categoryId, paymentMethod, amount, currency,
+//            fxRateToBase, baseAmount, taxRateId?, taxRate, taxAmount, recoverableVatBase,
+//            netAmount, reimbursable, billable, status, attendees?, splitLines?, mileage?,
+//            perDiem?, cardId?, cardTransactionId?, receiptId?, receiptThumbnailUrl?,
+//            probativeHash?, probativeSealedAt?, ocrConfidence?, ocrSource?, violations,
+//            duplicateOfId?, notes?, createdAt (immutable), updatedAt
+//
+// 5. Subcollection: orgs/{orgId}/receiptImages/{receiptId}
+//    Document ID: Receipt ID
+//    Fields: id (immutable), orgId? (== {orgId}), expenseId?, fileName, mimeType,
+//            dataUrl (<= 950000 chars, valid media/data/path prefix), sha256 (immutable),
+//            sealedAt (immutable), ocrRawText?, uploadedByUid (immutable), createdAt (immutable)
+//
+// 6. Subcollection: orgs/{orgId}/reports/{reportId}
+//    Document ID: Report ID
+//    Fields: id (immutable), orgId (immutable, == {orgId}), reference, title, ownerId,
+//            ownerName, departmentId, status, expenseIds, expenseCount, totalBaseAmount,
+//            reimbursableBaseAmount, reclaimableVatBase, baseCurrency, periodStart,
+//            periodEnd, violationCount, approvalSteps, currentStepOrder, rejectionReason?,
+//            submittedAt?, approvedAt?, reimbursedAt?, reimbursementBatchRef?, exportedAt?,
+//            linkedTravelId?, cashAdvanceOffset?, comments, auditTrail, createdAt (immutable),
+//            updatedAt
+//
+// 7. Subcollection: orgs/{orgId}/cards/{cardId}
+//    Document ID: Card ID
+//    Fields: id (immutable), orgId (immutable, == {orgId}), holderId, holderName,
+//            departmentId, label, type (virtual|physical), brand (Visa|Mastercard),
+//            last4 (4 digits), expiry (MM/YY), status (active|frozen|cancelled), currency,
+//            perTxLimit, dailyLimit, monthlyLimit, spentThisMonth, allowedCategoryIds,
+//            createdAt (immutable), updatedAt
+//
+// 8. Subcollection: orgs/{orgId}/cardTransactions/{txId}
+//    Document ID: Transaction ID
+//    Fields: id (immutable), orgId (immutable, == {orgId}), cardId (immutable), cardLast4,
+//            cardLabel, holderId, holderName, merchant, mcc, categoryId, amount, currency,
+//            baseAmount, date, status (settled|pending|declined), declineReason?,
+//            matchedExpenseId?, createdAt (immutable)
+//
+// 9. Subcollection: orgs/{orgId}/budgets/{budgetId}
+//    Document ID: Budget ID
+//    Fields: id (immutable), orgId (immutable, == {orgId}), name, scopeType, scopeId,
+//            scopeName, period, limitAmount, currency, alertThresholdPct, ownerId,
+//            ownerName, createdAt (immutable)
+//
+// 10. Subcollection: orgs/{orgId}/travelRequests/{tripId}
+//     Document ID: Travel Request ID
+//     Fields: id (immutable), orgId (immutable, == {orgId}), reference, requesterId,
+//             requesterName, departmentId, title, destinationCountry, destinationCity,
+//             startDate, endDate, purpose, estimatedTransport, estimatedLodging,
+//             estimatedMeals, estimatedTotal, currency, cashAdvanceRequested,
+//             cashAdvanceStatus, status, approverName?, decisionNote?, linkedReportId?,
+//             createdAt (immutable), updatedAt
+//
+// 11. Subcollection: orgs/{orgId}/notifications/{notifId}
+//     Document ID: Notification ID
+//     Fields: id (immutable), orgId (immutable, == {orgId}), recipientId, type, title,
+//             body, read, linkTab?, entityId?, createdAt (immutable)
+//
+// 12. Subcollection: orgs/{orgId}/exports/{exportId}
+//     Document ID: Export ID
+//     Fields: id (immutable), orgId (immutable, == {orgId}), type, format, fileName,
+//             recordCount, totalAmount, currency, createdByName, createdAt (immutable)
+//
+// ===============================================================
 // Assumed Data Model — Solo System (namespaced with `solo_`)
 // ===============================================================
 //
-// Firebase project `calisthenics-app-77127` is shared with other apps;
-// all Solo System collections are strictly prefixed with `solo_`.
+// Shared Firebase project `calisthenics-app-77127`: all Solo System
+// collections are strictly prefixed with `solo_` to avoid collisions.
 //
-// 1. Collection: solo_users/{uid}
-//    Document ID: Firebase Auth UID (strictly private — owner read/write only)
-//    Fields (all validated when present; supports nested state or flattened profile):
-//      - uid: string (optional, must equal {uid}, immutable once set)
-//      - friendCode: string (optional, 4..16 chars, [A-Za-z0-9_-])
-//      - schemaVersion: int (optional, 1..100)
-//      - exportedAt: timestamp | ISO string (optional, <= 64 chars)
-//      - createdAt: timestamp | ISO string (optional, immutable once set)
-//      - updatedAt: timestamp | ISO string (optional)
-//      - profile: map (optional, strictly validated AthleteProfile schema)
-//      - currentQuest: map (optional, strictly validated DailyQuest schema)
-//      - recoveryMap: map (optional, 14 muscle keys -> int 0..100)
-//      - prTrial: map (optional, lastPrDateIso/consecutiveEasyLogs/earlyTrialUnlocked)
-//      - streakDays: int (optional, 0..100000)
-//      - totalWorkoutsCompleted: int (optional, 0..1000000)
-//      - challenges: list (optional, <= 100 local/backup entries)
-//      - prAlerts: list (optional, <= 200 local/backup entries)
-//      - backupData: string (<= 200000 chars) | map (<= 30 keys) (optional)
-//      - Flattened AthleteProfile fields (optional):
-//        displayName, signedInEmail, email, heightCm, weightKg, age, sex,
-//        experienceLevel, daysPerWeek, sessionMinutes, sleepQuality,
-//        activityLevel, primaryGoal, optionalFocus, gear, injuries, prs,
-//        baselineMaxes, proportions, scanPhotos, geminiApiKey, onboardingComplete
+// 13. Collection: solo_users/{uid}
+//     Document ID: Firebase Auth UID (strictly private — owner read/write only)
+//     Fields (validated when present; supports nested state or flattened profile):
+//       - uid: string | null (optional, == {uid} when non-empty, <= 128 chars, immutable once non-null)
+//       - friendCode: string | null (optional, <= 16 chars)
+//       - schemaVersion: int (optional, 1..100)
+//       - exportedAt: timestamp | ISO string (optional, <= 64 chars)
+//       - createdAt: timestamp | ISO string (optional, immutable once set)
+//       - updatedAt: timestamp | ISO string (optional)
+//       - profile: map (optional, strictly validated AthleteProfile schema including
+//         uid, friendCode, avatarAppearance, scanWithShirt, tripoApiKey)
+//       - currentQuest: map (optional, strictly validated DailyQuest schema)
+//       - recoveryMap: map (optional, 14 muscle keys -> int 0..100)
+//       - prTrial: map (optional, lastPrDateIso/consecutiveEasyLogs/earlyTrialUnlocked)
+//       - streakDays: int (optional, 0..100000)
+//       - totalWorkoutsCompleted: int (optional, 0..1000000)
+//       - challenges: list (optional, <= 100 local/backup entries)
+//       - prAlerts: list (optional, <= 200 local/backup entries)
+//       - backupData: string (<= 200000 chars) | map (<= 30 keys) (optional)
+//       - Flattened AthleteProfile fields (optional):
+//         displayName, signedInEmail, email, heightCm, weightKg, age, sex,
+//         experienceLevel, daysPerWeek, sessionMinutes, sleepQuality,
+//         activityLevel, primaryGoal, optionalFocus, gear, injuries, prs,
+//         baselineMaxes, proportions, scanPhotos, avatarAppearance,
+//         scanWithShirt, geminiApiKey, tripoApiKey, onboardingComplete
 //
-// 2. Collection: solo_public_profiles/{uid}
-//    Document ID: Firebase Auth UID (ZERO PII: no weight, height, injuries, email, photos)
-//    Access: read by any authenticated user; create/update/delete by owner only.
-//    Fields (strictly enforced via hasOnly):
-//      - uid: string (required, must equal {uid}, immutable)
-//      - displayName: string (required, 1..50 chars)
-//      - friendCode: string (required, 4..16 chars, [A-Za-z0-9_-])
-//      - prs: map (required, known calisthenics exercise keys -> int >= 0)
-//      - streakDays: int (required, 0..100000)
-//      - friendUids: list (optional, <= 200 items)
-//      - updatedAt: timestamp (required, recent on write)
+// 14. Collection: solo_public_profiles/{uid}
+//     Document ID: Firebase Auth UID (ZERO PII: no weight, height, injuries, email, photos)
+//     Access: read by any authenticated user; create/update/delete by owner only.
+//     Fields (strictly enforced via hasOnly):
+//       - uid: string (required, must equal {uid}, immutable)
+//       - displayName: string (required, 1..50 chars)
+//       - friendCode: string (required, 4..16 chars, [A-Za-z0-9_-])
+//       - prs: map (required, known calisthenics exercise keys -> int >= 0)
+//       - streakDays: int (required, 0..100000)
+//       - friendUids: list (optional, <= 200 items)
+//       - updatedAt: timestamp (required, recent on write)
 //
-// 3. Collection: solo_friend_requests/{reqId}
-//    Document ID: auto-generated or deterministic request ID
-//    Access: read/delete by fromUid or toUid; create by fromUid ('pending');
-//            update ONLY by toUid ('pending' -> 'accepted' | 'declined').
-//    Fields (all required, strictly enforced via hasOnly):
-//      - fromUid: string (required, 1..128 chars, == auth.uid on create, immutable)
-//      - fromName: string (required, 1..50 chars, immutable)
-//      - toUid: string (required, 1..128 chars, != fromUid, immutable)
-//      - toName: string (required, 1..50 chars)
-//      - status: string (required, enum: 'pending' | 'accepted' | 'declined')
-//      - createdAt: timestamp (required, recent on create, immutable)
-//      - updatedAt: timestamp (required, recent on write)
+// 15. Collection: solo_friend_requests/{reqId}
+//     Document ID: deterministic pair ID `{uidA}_{uidB}` or auto-generated ID
+//     Access: get by fromUid/toUid (or pair-scoped non-existence check); list/delete
+//             by fromUid or toUid; create by fromUid ('pending'); update ONLY by toUid
+//             ('pending' -> 'accepted' | 'declined').
+//     Fields (all required, strictly enforced via hasOnly):
+//       - fromUid: string (required, 1..128 chars, == auth.uid on create, immutable)
+//       - fromName: string (required, 1..50 chars, immutable)
+//       - toUid: string (required, 1..128 chars, != fromUid, immutable)
+//       - toName: string (required, 1..50 chars)
+//       - status: string (required, enum: 'pending' | 'accepted' | 'declined')
+//       - createdAt: timestamp (required, recent on create, immutable)
+//       - updatedAt: timestamp (required, recent on write)
 //
-// 4. Collection: solo_challenges/{challengeId}
-//    Document ID: auto-generated challenge ID
-//    Access: read by any authenticated user; create by authenticated creator
-//            (initially sole participant); update by existing participant (own
-//            score only) OR new joiner (adding only self); delete by createdBy.
-//    Fields (strictly enforced via hasOnly):
-//      - title: string (required, 1..80 chars, immutable)
-//      - exerciseKey: string (required, known exercise key, immutable)
-//      - exerciseLabel: string (required, 1..50 chars, immutable)
-//      - duration: string (required, enum: 'weekly' | 'monthly' | 'yearly', immutable)
-//      - scoringMode: string (required, enum: 'totalVolume' | 'peakPr' | 'mostImproved', immutable)
-//      - inviteCode: string (required, 4..16 chars, [A-Za-z0-9_-], immutable)
-//      - createdBy: string (required, 1..128 chars, == auth.uid on create, immutable)
-//      - daysLeft: int (optional, 0..366, immutable)
-//      - endsAt: timestamp (required, future within 400 days on create, immutable)
-//      - participantUids: list (required, 1..50 unique UIDs)
-//      - participants: map (required, 1..50 entries keyed by uid -> {name, baseline, score, deltaLabel})
-//      - createdAt: timestamp (required, recent on create, immutable)
-//      - updatedAt: timestamp (required, recent on write)
+// 16. Collection: solo_challenges/{challengeId}
+//     Document ID: auto-generated challenge ID
+//     Access: read by any authenticated user; create by authenticated creator
+//             (initially sole participant); update by existing participant (own
+//             score only) OR new joiner (adding only self); delete by createdBy.
+//     Fields (strictly enforced via hasOnly):
+//       - title: string (required, 1..80 chars, immutable)
+//       - exerciseKey: string (required, known exercise key, immutable)
+//       - exerciseLabel: string (required, 1..50 chars, immutable)
+//       - duration: string (required, enum: 'weekly' | 'monthly' | 'yearly', immutable)
+//       - scoringMode: string (required, enum: 'totalVolume' | 'peakPr' | 'mostImproved', immutable)
+//       - inviteCode: string (required, 4..16 chars, [A-Za-z0-9_-], immutable)
+//       - createdBy: string (required, 1..128 chars, == auth.uid on create, immutable)
+//       - daysLeft: int (optional, 0..366, immutable)
+//       - endsAt: timestamp (required, future within 400 days on create, immutable)
+//       - participantUids: list (required, 1..50 unique UIDs)
+//       - participants: map (required, 1..50 entries keyed by uid -> {name, baseline, score, deltaLabel})
+//       - createdAt: timestamp (required, recent on create, immutable)
+//       - updatedAt: timestamp (required, recent on write)
 //
-// 5. Collection: solo_pr_alerts/{alertId}
-//    Document ID: auto-generated alert ID
-//    Access: read by senderUid or UID in targetUids; create by senderUid;
-//            update DENIED (immutable); delete by senderUid only.
-//    Fields (all required, strictly enforced via hasOnly):
-//      - senderUid: string (required, 1..128 chars, == auth.uid on create)
-//      - senderName: string (required, 1..50 chars)
-//      - targetUids: list (required, <= 200 items)
-//      - message: string (required, 1..240 chars)
-//      - isPr: bool (required)
-//      - createdAt: timestamp (required, recent on create)
+// 17. Collection: solo_pr_alerts/{alertId}
+//     Document ID: auto-generated alert ID
+//     Access: read by senderUid or UID in targetUids; create by senderUid;
+//             update DENIED (immutable); delete by senderUid only.
+//     Fields (all required, strictly enforced via hasOnly):
+//       - senderUid: string (required, 1..128 chars, == auth.uid on create)
+//       - senderName: string (required, 1..50 chars)
+//       - targetUids: list (required, <= 200 items)
+//       - message: string (required, 1..240 chars)
+//       - isPr: bool (required)
+//       - createdAt: timestamp (required, recent on create)
 //
 // ===============================================================
 
@@ -94,7 +225,7 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     // ===============================================================
-    // Helper Functions
+    // Core Authentication & Ownership Helpers
     // ===============================================================
 
     function isAuthenticated() {
@@ -111,27 +242,985 @@ service cloud.firestore {
     }
 
     function uidNotModified() {
-      return !('uid' in resource.data) ||
-        (('uid' in request.resource.data) &&
-          request.resource.data.uid == resource.data.uid);
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    // ===============================================================
+    // Compact Schema & Type Validation Helpers (Expression-Budget Safe)
+    // ===============================================================
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
     }
 
     function areImmutableFieldsUnchanged(fields) {
       return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
     }
 
-    function isNonEmptyString(val, minLen, maxLen) {
+    // Non-empty string with upper bound
+    function s1(v, maxLen) {
+      return v is string && v.size() > 0 && v.size() <= maxLen;
+    }
+
+    // Bounded string (empty allowed)
+    function s(v, maxLen) {
+      return v is string && v.size() <= maxLen;
+    }
+
+    // Optional bounded string (pass d.get(field, null))
+    function optS(v, maxLen) {
+      return v == null || (v is string && v.size() <= maxLen);
+    }
+
+    // Non-negative number within upper bound
+    function amt(v, maxVal) {
+      return v is number && v >= 0 && v <= maxVal;
+    }
+
+    // Optional non-negative number (pass d.get(field, null))
+    function optA(v, maxVal) {
+      return v == null || (v >= 0 && v <= maxVal);
+    }
+
+    // Positive FX rate within upper bound
+    function fxOk(v) {
+      return v is number && v > 0 && v <= 100000;
+    }
+
+    function isValidEmail(e) {
+      return e is string &&
+        e.size() <= 254 &&
+        e.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidOptionalUrl(u) {
+      return u == null || u == '' ||
+        (u is string && u.size() <= 2048 && u.matches("^https?://.*"));
+    }
+
+    // O(1) prefix validation for image/PDF data URLs, public asset paths, or http(s) URLs
+    function isValidMedia(v, maxLen) {
+      let sz = v is string ? v.size() : 0;
+      return sz > 0 && sz <= maxLen &&
+        (v[0:1] == '/' ||
+         v[0:(sz < 21 ? sz : 21)].matches("^(https?://|data:(image/|application/pdf;)).*"));
+    }
+
+    // Validates Firestore timestamp or ISO 8601 date/datetime string (max 35 chars by regex)
+    function isDate(v) {
+      return v is timestamp ||
+        (v is string &&
+         v.matches("^\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2})?)?$"));
+    }
+
+    function isStrList(v, maxSize, maxItemLen) {
+      return v is list &&
+        v.size() <= maxSize &&
+        (v.size() == 0 || (v[0] is string && v[0].size() <= maxItemLen));
+    }
+
+    function isMapList(v, maxSize) {
+      return v is list &&
+        v.size() <= maxSize &&
+        (v.size() == 0 || v[0] is map);
+    }
+
+    function isValidRole(r) {
+      return r in ['admin', 'manager', 'accountant', 'employee'];
+    }
+
+    function isValidCurrency(c) {
+      return c in ['EUR', 'TND', 'USD', 'GBP', 'CHF', 'MAD'];
+    }
+
+    function isValidCountry(c) {
+      return c in ['FR', 'TN', 'INTL'];
+    }
+
+    function isValidExpenseStatus(sVal) {
+      return sVal in ['draft', 'submitted', 'approved', 'rejected', 'reimbursed', 'exported'];
+    }
+
+    // ===============================================================
+    // Multi-Tenant Organization & RBAC Helpers (Single-Eval Role Resolution)
+    // ===============================================================
+
+    function validMemberRole(u, orgId) {
+      return u.orgId == orgId && u.role in ['admin', 'manager', 'accountant', 'employee'] ? u.role : '';
+    }
+
+    function userRoleInOrg(orgId) {
+      let uPath = /databases/$(database)/documents/users/$(request.auth.uid);
+      return exists(uPath) ? validMemberRole(get(uPath).data, orgId) : '';
+    }
+
+    function isOrgOwnerAfter(orgId) {
+      let oPath = /databases/$(database)/documents/orgs/$(orgId);
+      return isAuthenticated() &&
+        existsAfter(oPath) &&
+        getAfter(oPath).data.ownerUid == request.auth.uid;
+    }
+
+    // Resolves caller's trusted org role for read/delete rules (verifies parent org exists).
+    // Returns 'owner' | 'admin' | 'manager' | 'accountant' | 'employee' | ''.
+    function orgRole(orgId) {
+      let oPath = /databases/$(database)/documents/orgs/$(orgId);
+      return (request.auth == null || !exists(oPath))
+        ? ''
+        : (get(oPath).data.ownerUid == request.auth.uid ? 'owner' : userRoleInOrg(orgId));
+    }
+
+    // Resolves caller's trusted org role for create/update rules (supports atomic onboarding).
+    // Returns 'owner' | 'admin' | 'manager' | 'accountant' | 'employee' | ''.
+    function orgRoleAfter(orgId) {
+      let oPath = /databases/$(database)/documents/orgs/$(orgId);
+      return (request.auth == null || !existsAfter(oPath))
+        ? ''
+        : (getAfter(oPath).data.ownerUid == request.auth.uid ? 'owner' : userRoleInOrg(orgId));
+    }
+
+    // ===============================================================
+    // Domain Validators (Called in BOTH create and update rules)
+    // ===============================================================
+
+    function isValidUserProfile(d, uid) {
+      return hasOnlyAllowedFields([
+          'uid', 'email', 'displayName', 'photoURL', 'orgId',
+          'role', 'departmentId', 'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields([
+          'uid', 'email', 'displayName', 'orgId',
+          'role', 'departmentId', 'createdAt', 'updatedAt'
+        ]) &&
+        d.uid == uid &&
+        uid.size() <= 128 &&
+        isValidEmail(d.email) &&
+        s(d.displayName, 120) &&
+        isValidOptionalUrl(d.get('photoURL', null)) &&
+        s1(d.orgId, 128) &&
+        isValidRole(d.role) &&
+        s(d.departmentId, 128) &&
+        isDate(d.createdAt) &&
+        isDate(d.updatedAt);
+    }
+
+    function isValidAccountingConfig(c) {
+      return c is map &&
+        c.keys().hasOnly([
+          'journalCode', 'employeePayablePrefix',
+          'corporateCardAccount', 'defaultExportFormat'
+        ]) &&
+        s1(c.journalCode, 20) &&
+        s1(c.employeePayablePrefix, 20) &&
+        s1(c.corporateCardAccount, 20) &&
+        c.defaultExportFormat in ['fec', 'sage', 'cegid', 'quickbooks', 'csv'];
+    }
+
+    function isValidFxRates(fx) {
+      return fx is map &&
+        fx.keys().hasOnly(['EUR', 'TND', 'USD', 'GBP', 'CHF', 'MAD']) &&
+        fxOk(fx.get('EUR', 1)) &&
+        fxOk(fx.get('TND', 1)) &&
+        fxOk(fx.get('USD', 1)) &&
+        fxOk(fx.get('GBP', 1)) &&
+        fxOk(fx.get('CHF', 1)) &&
+        fxOk(fx.get('MAD', 1));
+    }
+
+    function isValidOrganization(d, orgId) {
+      return hasOnlyAllowedFields([
+          'id', 'name', 'legalName', 'country', 'baseCurrency', 'siret',
+          'vatNumber', 'iban', 'bic', 'fiscalYearStart', 'probativeArchiving',
+          'language', 'ownerUid', 'ownerEmail', 'departments', 'projects',
+          'categories', 'taxRates', 'vehicles', 'perDiemRates', 'policies',
+          'approvalRules', 'accountingConfig', 'fxRates', 'demoSeededAt',
+          'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields([
+          'id', 'name', 'legalName', 'country', 'baseCurrency', 'fiscalYearStart',
+          'probativeArchiving', 'language', 'ownerUid', 'ownerEmail', 'departments',
+          'projects', 'categories', 'taxRates', 'vehicles', 'perDiemRates',
+          'policies', 'approvalRules', 'accountingConfig', 'fxRates',
+          'createdAt', 'updatedAt'
+        ]) &&
+        d.id == orgId &&
+        orgId.size() <= 128 &&
+        s1(d.name, 150) &&
+        s(d.legalName, 200) &&
+        isValidCountry(d.country) &&
+        isValidCurrency(d.baseCurrency) &&
+        optS(d.get('siret', null), 50) &&
+        optS(d.get('vatNumber', null), 50) &&
+        optS(d.get('iban', null), 50) &&
+        optS(d.get('bic', null), 20) &&
+        s1(d.fiscalYearStart, 30) &&
+        d.probativeArchiving is bool &&
+        d.language in ['en', 'fr'] &&
+        s1(d.ownerUid, 128) &&
+        isValidEmail(d.ownerEmail) &&
+        d.departments is list && d.departments.size() <= 100 &&
+        d.projects is list && d.projects.size() <= 200 &&
+        d.categories is list && d.categories.size() <= 100 &&
+        d.taxRates is list && d.taxRates.size() <= 50 &&
+        d.vehicles is list && d.vehicles.size() <= 100 &&
+        d.perDiemRates is list && d.perDiemRates.size() <= 200 &&
+        d.policies is list && d.policies.size() <= 100 &&
+        d.approvalRules is list && d.approvalRules.size() <= 50 &&
+        isValidAccountingConfig(d.accountingConfig) &&
+        isValidFxRates(d.fxRates) &&
+        (d.get('demoSeededAt', null) == null || isDate(d.demoSeededAt)) &&
+        isDate(d.createdAt) &&
+        isDate(d.updatedAt);
+    }
+
+    function isValidOrgMember(d, orgId, memberId) {
+      return hasOnlyAllowedFields([
+          'id', 'orgId', 'uid', 'email', 'displayName', 'title', 'role',
+          'departmentId', 'managerId', 'iban', 'bic', 'defaultVehicleId',
+          'avatarColor', 'status', 'createdAt'
+        ]) &&
+        hasRequiredFields([
+          'id', 'email', 'displayName', 'title', 'role',
+          'departmentId', 'avatarColor', 'status', 'createdAt'
+        ]) &&
+        d.id == memberId &&
+        memberId.size() <= 128 &&
+        d.get('orgId', orgId) in [null, orgId] &&
+        optS(d.get('uid', null), 128) &&
+        isValidEmail(d.email) &&
+        s1(d.displayName, 120) &&
+        s(d.title, 150) &&
+        isValidRole(d.role) &&
+        s(d.departmentId, 128) &&
+        optS(d.get('managerId', null), 128) &&
+        optS(d.get('iban', null), 50) &&
+        optS(d.get('bic', null), 20) &&
+        optS(d.get('defaultVehicleId', null), 128) &&
+        s1(d.avatarColor, 40) &&
+        d.status in ['active', 'invited', 'disabled'] &&
+        isDate(d.createdAt);
+    }
+
+    function isValidMileageDetails(m) {
+      let cv = m.get('fiscalPowerCV', 0);
+      let ytd = m.get('ytdKmBefore', 0);
+      return m is map &&
+        m.keys().hasOnly([
+          'vehicleId', 'vehicleLabel', 'origin', 'destination', 'distanceKm',
+          'roundTrip', 'totalKm', 'ratePerKm', 'country', 'fiscalPowerCV',
+          'isElectric', 'ytdKmBefore'
+        ]) &&
+        m.vehicleId.size() > 0 &&
+        (m.vehicleId + m.vehicleLabel + m.origin + m.destination).size() <= 700 &&
+        m.distanceKm >= 0 && m.totalKm >= 0 && m.ratePerKm >= 0 && m.ratePerKm <= 100 &&
+        (m.distanceKm + m.totalKm) <= 300000 &&
+        m.roundTrip is bool &&
+        m.country in ['FR', 'TN', 'INTL'] &&
+        cv >= 0 && cv <= 50 &&
+        m.get('isElectric', false) is bool &&
+        ytd >= 0 && ytd <= 1000000;
+    }
+
+    function isValidPerDiemDetails(p) {
+      return p is map &&
+        p.keys().hasOnly([
+          'rateId', 'countryName', 'city', 'startDate', 'endDate', 'days',
+          'dailyRate', 'providedBreakfasts', 'providedLunches',
+          'providedDinners', 'totalDeductions'
+        ]) &&
+        p.rateId.size() > 0 && p.countryName.size() > 0 &&
+        (p.rateId + p.countryName + p.get('city', '')).size() <= 350 &&
+        isDate(p.startDate) &&
+        isDate(p.endDate) &&
+        p.days >= 0 && p.days <= 366 &&
+        p.dailyRate >= 0 && p.totalDeductions >= 0 && (p.dailyRate + p.totalDeductions) <= 1100000 &&
+        p.providedBreakfasts >= 0 && p.providedLunches >= 0 && p.providedDinners >= 0 &&
+        (p.providedBreakfasts + p.providedLunches + p.providedDinners) <= 1100;
+    }
+
+    function isValidExpense(d, orgId, expenseId) {
+      let oc = d.get('ocrConfidence', 0);
+      let at = d.get('attendees', []);
+      let sl = d.get('splitLines', []);
+      return d.keys().hasOnly([
+          'id', 'orgId', 'type', 'ownerId', 'ownerName', 'departmentId',
+          'projectId', 'reportId', 'merchant', 'description', 'date',
+          'categoryId', 'paymentMethod', 'amount', 'currency', 'fxRateToBase',
+          'baseAmount', 'taxRateId', 'taxRate', 'taxAmount', 'recoverableVatBase',
+          'netAmount', 'reimbursable', 'billable', 'status', 'attendees',
+          'splitLines', 'mileage', 'perDiem', 'cardId', 'cardTransactionId',
+          'receiptId', 'receiptThumbnailUrl', 'probativeHash', 'probativeSealedAt',
+          'ocrConfidence', 'ocrSource', 'violations', 'duplicateOfId', 'notes',
+          'createdAt', 'updatedAt'
+        ]) &&
+        d.id == expenseId && expenseId.size() <= 128 &&
+        d.orgId == orgId &&
+        d.type in ['standard', 'mileage', 'per_diem', 'card'] &&
+        d.ownerId.size() > 0 && d.categoryId.size() > 0 &&
+        (d.ownerId + d.categoryId + d.ownerName + d.departmentId + d.merchant).size() <= 700 &&
+        ('' + d.description).size() <= 2000 &&
+        ('' + d.get('notes', '')).size() <= 2000 &&
+        (d.get('projectId', '') + d.get('reportId', '') + d.get('taxRateId', '') +
+         d.get('cardId', '') + d.get('cardTransactionId', '') + d.get('receiptId', '') +
+         d.get('probativeHash', '') + d.get('duplicateOfId', '')).size() <= 1024 &&
+        isDate(d.date) &&
+        d.paymentMethod in ['personal_card', 'cash', 'corporate_card', 'bank_transfer'] &&
+        d.currency in ['EUR', 'TND', 'USD', 'GBP', 'CHF', 'MAD'] &&
+        d.fxRateToBase > 0 && d.fxRateToBase <= 100000 &&
+        d.amount >= 0 && d.baseAmount >= 0 &&
+        d.taxRate >= 0 && d.taxRate <= 100 &&
+        d.taxAmount >= 0 && d.recoverableVatBase >= 0 && d.netAmount >= 0 &&
+        (d.amount + d.baseAmount + d.taxAmount + d.recoverableVatBase + d.netAmount) <= 50000000 &&
+        d.reimbursable is bool &&
+        d.billable is bool &&
+        d.status in ['draft', 'submitted', 'approved', 'rejected', 'reimbursed', 'exported'] &&
+        at is list && at.size() <= 50 && (at.size() == 0 || ('' + at[0]).size() <= 120) &&
+        sl is list && sl.size() <= 30 &&
+        (d.get('mileage', null) == null || isValidMileageDetails(d.mileage)) &&
+        (d.get('perDiem', null) == null || isValidPerDiemDetails(d.perDiem)) &&
+        (d.get('receiptThumbnailUrl', null) in [null, ''] || isValidMedia(d.receiptThumbnailUrl, 50000)) &&
+        (d.get('probativeSealedAt', null) == null || isDate(d.probativeSealedAt)) &&
+        oc >= 0 && oc <= 100 &&
+        d.get('ocrSource', null) in [null, 'tesseract', 'gemini', 'manual', 'preset'] &&
+        d.violations is list && d.violations.size() <= 30 &&
+        isDate(d.createdAt) &&
+        isDate(d.updatedAt);
+    }
+
+    function isValidReceiptImage(d, orgId, receiptId) {
+      return hasOnlyAllowedFields([
+          'id', 'orgId', 'expenseId', 'fileName', 'mimeType', 'dataUrl',
+          'sha256', 'sealedAt', 'ocrRawText', 'uploadedByUid', 'createdAt'
+        ]) &&
+        hasRequiredFields([
+          'id', 'fileName', 'mimeType', 'dataUrl',
+          'sha256', 'sealedAt', 'uploadedByUid', 'createdAt'
+        ]) &&
+        d.id == receiptId &&
+        receiptId.size() <= 128 &&
+        d.get('orgId', orgId) in [null, orgId] &&
+        optS(d.get('expenseId', null), 128) &&
+        s1(d.fileName, 255) &&
+        s1(d.mimeType, 100) &&
+        isValidMedia(d.dataUrl, 950000) &&
+        s1(d.sha256, 128) &&
+        isDate(d.sealedAt) &&
+        optS(d.get('ocrRawText', null), 50000) &&
+        s1(d.uploadedByUid, 128) &&
+        isDate(d.createdAt);
+    }
+
+    function isValidExpenseReport(d, orgId, reportId) {
+      return hasOnlyAllowedFields([
+          'id', 'orgId', 'reference', 'title', 'ownerId', 'ownerName',
+          'departmentId', 'status', 'expenseIds', 'expenseCount',
+          'totalBaseAmount', 'reimbursableBaseAmount', 'reclaimableVatBase',
+          'baseCurrency', 'periodStart', 'periodEnd', 'violationCount',
+          'approvalSteps', 'currentStepOrder', 'rejectionReason', 'submittedAt',
+          'approvedAt', 'reimbursedAt', 'reimbursementBatchRef', 'exportedAt',
+          'linkedTravelId', 'cashAdvanceOffset', 'comments', 'auditTrail',
+          'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields([
+          'id', 'orgId', 'reference', 'title', 'ownerId', 'ownerName',
+          'departmentId', 'status', 'expenseIds', 'expenseCount',
+          'totalBaseAmount', 'reimbursableBaseAmount', 'reclaimableVatBase',
+          'baseCurrency', 'periodStart', 'periodEnd', 'violationCount',
+          'approvalSteps', 'currentStepOrder', 'comments', 'auditTrail',
+          'createdAt', 'updatedAt'
+        ]) &&
+        d.id == reportId &&
+        reportId.size() <= 128 &&
+        d.orgId == orgId &&
+        s1(d.reference, 50) &&
+        s1(d.title, 200) &&
+        s1(d.ownerId, 128) &&
+        s(d.ownerName, 120) &&
+        s(d.departmentId, 128) &&
+        isValidExpenseStatus(d.status) &&
+        isStrList(d.expenseIds, 500, 128) &&
+        d.expenseCount is int && d.expenseCount >= 0 && d.expenseCount <= 500 &&
+        amt(d.totalBaseAmount, 50000000) &&
+        amt(d.reimbursableBaseAmount, 50000000) &&
+        amt(d.reclaimableVatBase, 50000000) &&
+        isValidCurrency(d.baseCurrency) &&
+        (d.periodStart == '' || isDate(d.periodStart)) &&
+        (d.periodEnd == '' || isDate(d.periodEnd)) &&
+        d.violationCount is int && d.violationCount >= 0 && d.violationCount <= 1000 &&
+        isMapList(d.approvalSteps, 20) &&
+        d.currentStepOrder is int && d.currentStepOrder >= 0 && d.currentStepOrder <= 20 &&
+        optS(d.get('rejectionReason', null), 1000) &&
+        (!('submittedAt' in d) || d.submittedAt == null || isDate(d.submittedAt)) &&
+        (!('approvedAt' in d) || d.approvedAt == null || isDate(d.approvedAt)) &&
+        (!('reimbursedAt' in d) || d.reimbursedAt == null || isDate(d.reimbursedAt)) &&
+        optS(d.get('reimbursementBatchRef', null), 100) &&
+        (!('exportedAt' in d) || d.exportedAt == null || isDate(d.exportedAt)) &&
+        optS(d.get('linkedTravelId', null), 128) &&
+        optA(d.get('cashAdvanceOffset', null), 10000000) &&
+        isMapList(d.comments, 200) &&
+        isMapList(d.auditTrail, 300) &&
+        isDate(d.createdAt) &&
+        isDate(d.updatedAt);
+    }
+
+    function isValidCorporateCard(d, orgId, cardId) {
+      return hasOnlyAllowedFields([
+          'id', 'orgId', 'holderId', 'holderName', 'departmentId', 'label',
+          'type', 'brand', 'last4', 'expiry', 'status', 'currency',
+          'perTxLimit', 'dailyLimit', 'monthlyLimit', 'spentThisMonth',
+          'allowedCategoryIds', 'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields([
+          'id', 'orgId', 'holderId', 'holderName', 'departmentId', 'label',
+          'type', 'brand', 'last4', 'expiry', 'status', 'currency',
+          'perTxLimit', 'dailyLimit', 'monthlyLimit', 'spentThisMonth',
+          'allowedCategoryIds', 'createdAt', 'updatedAt'
+        ]) &&
+        d.id == cardId &&
+        cardId.size() <= 128 &&
+        d.orgId == orgId &&
+        s1(d.holderId, 128) &&
+        s(d.holderName, 120) &&
+        s(d.departmentId, 128) &&
+        s1(d.label, 120) &&
+        d.type in ['virtual', 'physical'] &&
+        d.brand in ['Visa', 'Mastercard'] &&
+        d.last4 is string && d.last4.matches("^\\d{4}$") &&
+        d.expiry is string && d.expiry.matches("^\\d{2}/\\d{2,4}$") &&
+        d.status in ['active', 'frozen', 'cancelled'] &&
+        isValidCurrency(d.currency) &&
+        amt(d.perTxLimit, 10000000) &&
+        amt(d.dailyLimit, 10000000) &&
+        amt(d.monthlyLimit, 10000000) &&
+        amt(d.spentThisMonth, 10000000) &&
+        isStrList(d.allowedCategoryIds, 100, 128) &&
+        isDate(d.createdAt) &&
+        isDate(d.updatedAt);
+    }
+
+    function isValidCardTransaction(d, orgId, txId) {
+      return hasOnlyAllowedFields([
+          'id', 'orgId', 'cardId', 'cardLast4', 'cardLabel', 'holderId',
+          'holderName', 'merchant', 'mcc', 'categoryId', 'amount', 'currency',
+          'baseAmount', 'date', 'status', 'declineReason', 'matchedExpenseId',
+          'createdAt'
+        ]) &&
+        hasRequiredFields([
+          'id', 'orgId', 'cardId', 'cardLast4', 'cardLabel', 'holderId',
+          'holderName', 'merchant', 'mcc', 'categoryId', 'amount', 'currency',
+          'baseAmount', 'date', 'status', 'createdAt'
+        ]) &&
+        d.id == txId &&
+        txId.size() <= 128 &&
+        d.orgId == orgId &&
+        s1(d.cardId, 128) &&
+        d.cardLast4 is string && d.cardLast4.matches("^\\d{4}$") &&
+        s1(d.cardLabel, 120) &&
+        s1(d.holderId, 128) &&
+        s(d.holderName, 120) &&
+        s1(d.merchant, 200) &&
+        s(d.mcc, 60) &&
+        s1(d.categoryId, 128) &&
+        amt(d.amount, 10000000) &&
+        isValidCurrency(d.currency) &&
+        amt(d.baseAmount, 10000000) &&
+        isDate(d.date) &&
+        d.status in ['settled', 'pending', 'declined'] &&
+        optS(d.get('declineReason', null), 300) &&
+        optS(d.get('matchedExpenseId', null), 128) &&
+        isDate(d.createdAt);
+    }
+
+    function isValidBudget(d, orgId, budgetId) {
+      return hasOnlyAllowedFields([
+          'id', 'orgId', 'name', 'scopeType', 'scopeId', 'scopeName',
+          'period', 'limitAmount', 'currency', 'alertThresholdPct',
+          'ownerId', 'ownerName', 'createdAt'
+        ]) &&
+        hasRequiredFields([
+          'id', 'orgId', 'name', 'scopeType', 'scopeId', 'scopeName',
+          'period', 'limitAmount', 'currency', 'alertThresholdPct',
+          'ownerId', 'ownerName', 'createdAt'
+        ]) &&
+        d.id == budgetId &&
+        budgetId.size() <= 128 &&
+        d.orgId == orgId &&
+        s1(d.name, 150) &&
+        d.scopeType in ['department', 'category', 'project', 'organization'] &&
+        s1(d.scopeId, 128) &&
+        s1(d.scopeName, 150) &&
+        d.period in ['monthly', 'quarterly', 'annual'] &&
+        amt(d.limitAmount, 100000000) &&
+        isValidCurrency(d.currency) &&
+        amt(d.alertThresholdPct, 100) &&
+        s1(d.ownerId, 128) &&
+        s(d.ownerName, 120) &&
+        isDate(d.createdAt);
+    }
+
+    function isValidTravelRequest(d, orgId, tripId) {
+      return hasOnlyAllowedFields([
+          'id', 'orgId', 'reference', 'requesterId', 'requesterName',
+          'departmentId', 'title', 'destinationCountry', 'destinationCity',
+          'startDate', 'endDate', 'purpose', 'estimatedTransport',
+          'estimatedLodging', 'estimatedMeals', 'estimatedTotal', 'currency',
+          'cashAdvanceRequested', 'cashAdvanceStatus', 'status',
+          'approverName', 'decisionNote', 'linkedReportId', 'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields([
+          'id', 'orgId', 'reference', 'requesterId', 'requesterName',
+          'departmentId', 'title', 'destinationCountry', 'destinationCity',
+          'startDate', 'endDate', 'purpose', 'estimatedTransport',
+          'estimatedLodging', 'estimatedMeals', 'estimatedTotal', 'currency',
+          'cashAdvanceRequested', 'cashAdvanceStatus', 'status',
+          'createdAt', 'updatedAt'
+        ]) &&
+        d.id == tripId &&
+        tripId.size() <= 128 &&
+        d.orgId == orgId &&
+        s1(d.reference, 50) &&
+        s1(d.requesterId, 128) &&
+        s(d.requesterName, 120) &&
+        s(d.departmentId, 128) &&
+        s1(d.title, 200) &&
+        s1(d.destinationCountry, 100) &&
+        s(d.destinationCity, 100) &&
+        isDate(d.startDate) &&
+        isDate(d.endDate) &&
+        s(d.purpose, 2000) &&
+        amt(d.estimatedTransport, 10000000) &&
+        amt(d.estimatedLodging, 10000000) &&
+        amt(d.estimatedMeals, 10000000) &&
+        amt(d.estimatedTotal, 30000000) &&
+        isValidCurrency(d.currency) &&
+        amt(d.cashAdvanceRequested, 10000000) &&
+        d.cashAdvanceStatus in ['none', 'requested', 'issued', 'settled'] &&
+        d.status in ['draft', 'submitted', 'approved', 'rejected', 'completed'] &&
+        optS(d.get('approverName', null), 120) &&
+        optS(d.get('decisionNote', null), 1000) &&
+        optS(d.get('linkedReportId', null), 128) &&
+        isDate(d.createdAt) &&
+        isDate(d.updatedAt);
+    }
+
+    function isValidNotification(d, orgId, notifId) {
+      return hasOnlyAllowedFields([
+          'id', 'orgId', 'recipientId', 'type', 'title',
+          'body', 'read', 'linkTab', 'entityId', 'createdAt'
+        ]) &&
+        hasRequiredFields([
+          'id', 'orgId', 'recipientId', 'type', 'title',
+          'body', 'read', 'createdAt'
+        ]) &&
+        d.id == notifId &&
+        notifId.size() <= 128 &&
+        d.orgId == orgId &&
+        s1(d.recipientId, 128) &&
+        d.type in ['approval', 'policy', 'card', 'reimbursement', 'travel', 'system'] &&
+        s1(d.title, 200) &&
+        s(d.body, 1000) &&
+        d.read is bool &&
+        d.get('linkTab', null) in [
+          null, 'dashboard', 'expenses', 'scan', 'reports', 'approvals',
+          'cards', 'budgets', 'travel', 'accounting', 'analytics', 'admin'
+        ] &&
+        optS(d.get('entityId', null), 128) &&
+        isDate(d.createdAt);
+    }
+
+    function isValidExportRecord(d, orgId, exportId) {
+      return hasOnlyAllowedFields([
+          'id', 'orgId', 'type', 'format', 'fileName', 'recordCount',
+          'totalAmount', 'currency', 'createdByName', 'createdAt'
+        ]) &&
+        hasRequiredFields([
+          'id', 'orgId', 'type', 'format', 'fileName', 'recordCount',
+          'totalAmount', 'currency', 'createdByName', 'createdAt'
+        ]) &&
+        d.id == exportId &&
+        exportId.size() <= 128 &&
+        d.orgId == orgId &&
+        d.type in ['accounting', 'sepa', 'pdf_report', 'vat_summary'] &&
+        s1(d.format, 80) &&
+        s1(d.fileName, 255) &&
+        d.recordCount is int && d.recordCount >= 0 && d.recordCount <= 1000000 &&
+        amt(d.totalAmount, 1000000000) &&
+        isValidCurrency(d.currency) &&
+        s(d.createdByName, 120) &&
+        isDate(d.createdAt);
+    }
+
+    // ===============================================================
+    // Single-Eval Authorization Helpers
+    // ===============================================================
+
+    function canUpdateOrg(orgId) {
+      let isOwn = resource.data.ownerUid == request.auth.uid;
+      let diff = request.resource.data.diff(resource.data).affectedKeys();
+      return isAuthenticated() &&
+        (isOwn || userRoleInOrg(orgId) == 'admin') &&
+        !diff.hasAny(['id', 'ownerUid']) &&
+        (!diff.hasAny(['createdAt']) ||
+         (isOwn &&
+          'demoSeededAt' in request.resource.data &&
+          request.resource.data.demoSeededAt is string &&
+          request.resource.data.demoSeededAt != resource.data.get('demoSeededAt', '')));
+    }
+
+    function canCreateOwnedWorkflowDoc(orgId, ownerField) {
+      let r = orgRoleAfter(orgId);
+      return r in ['owner', 'admin'] ||
+        (r != '' &&
+         request.resource.data[ownerField] == request.auth.uid &&
+         request.resource.data.status in ['draft', 'submitted']);
+    }
+
+    function canUpdateExpense(orgId) {
+      let r = orgRoleAfter(orgId);
+      let diff = request.resource.data.diff(resource.data).affectedKeys();
+      let newSt = request.resource.data.status;
+      return !diff.hasAny(['id', 'orgId', 'createdAt']) && (
+        r in ['owner', 'admin', 'accountant'] ||
+        (!diff.hasAny(['ownerId']) && (
+          (r == 'manager' &&
+           (newSt == resource.data.status ||
+            newSt in ['draft', 'submitted', 'approved', 'rejected'])) ||
+          (r != '' &&
+           resource.data.ownerId == request.auth.uid &&
+           resource.data.status in ['draft', 'rejected', 'submitted'] &&
+           newSt in ['draft', 'submitted'])
+        ))
+      );
+    }
+
+    function canUpdateReport(orgId) {
+      let r = orgRoleAfter(orgId);
+      let diff = request.resource.data.diff(resource.data).affectedKeys();
+      return !diff.hasAny(['id', 'orgId', 'createdAt']) && (
+        r in ['owner', 'admin', 'accountant'] ||
+        (r == 'manager' &&
+         !diff.hasAny(['ownerId']) &&
+         (request.resource.data.status == resource.data.status ||
+          request.resource.data.status in ['draft', 'submitted', 'approved', 'rejected'])) ||
+        (r != '' &&
+         resource.data.ownerId == request.auth.uid &&
+         !diff.hasAny(['ownerId', 'approvedAt', 'reimbursedAt', 'reimbursementBatchRef', 'exportedAt']) &&
+         ((resource.data.status in ['draft', 'rejected', 'submitted'] &&
+           request.resource.data.status in ['draft', 'submitted']) ||
+          diff.hasOnly(['comments', 'auditTrail', 'updatedAt'])))
+      );
+    }
+
+    function canUpdateTravel(orgId) {
+      let r = orgRoleAfter(orgId);
+      let diff = request.resource.data.diff(resource.data).affectedKeys();
+      return !diff.hasAny(['id', 'orgId', 'createdAt']) && (
+        r in ['owner', 'admin', 'accountant'] ||
+        (r == 'manager' &&
+         !diff.hasAny(['requesterId']) &&
+         (request.resource.data.cashAdvanceStatus == resource.data.cashAdvanceStatus ||
+          request.resource.data.cashAdvanceStatus in ['none', 'requested'])) ||
+        (r != '' &&
+         resource.data.requesterId == request.auth.uid &&
+         !diff.hasAny(['requesterId', 'approverName', 'decisionNote']) &&
+         ((resource.data.status in ['draft', 'rejected', 'submitted'] &&
+           request.resource.data.status in ['draft', 'submitted'] &&
+           request.resource.data.cashAdvanceStatus in ['none', 'requested']) ||
+          (resource.data.status == 'approved' &&
+           diff.hasOnly(['linkedReportId', 'updatedAt']))))
+      );
+    }
+
+    // ===============================================================
+    // Collection Rules: users/{uid}
+    // ===============================================================
+
+    match /users/{uid} {
+      // Strict PII isolation: users can only read their own profile
+      allow read: if isOwner(uid);
+
+      // Users can create their own profile ONLY if:
+      //  (a) they own the referenced organization (first sign-in / onboarding), OR
+      //  (b) the organization exists AND an org admin pre-created an active/invited
+      //      member record at orgs/{orgId}/members/{uid} with the exact assigned role.
+      allow create: if isOwner(uid) &&
+        uidUnchanged() &&
+        isValidUserProfile(request.resource.data, uid) &&
+        (
+          isOrgOwnerAfter(request.resource.data.orgId) ||
+          (
+            existsAfter(/databases/$(database)/documents/orgs/$(request.resource.data.orgId)) &&
+            exists(/databases/$(database)/documents/orgs/$(request.resource.data.orgId)/members/$(uid)) &&
+            get(/databases/$(database)/documents/orgs/$(request.resource.data.orgId)/members/$(uid)).data.status != 'disabled' &&
+            request.resource.data.role == get(/databases/$(database)/documents/orgs/$(request.resource.data.orgId)/members/$(uid)).data.role
+          )
+        );
+
+      // Users can update their own profile. uid is always immutable; createdAt is immutable
+      // unless re-bootstrapping after a deleted org; orgId/role cannot be modified unless
+      // the user owns the target organization.
+      allow update: if isOwner(uid) &&
+        uidNotModified() &&
+        isValidUserProfile(request.resource.data, uid) &&
+        areImmutableFieldsUnchanged(['uid']) &&
+        (
+          areImmutableFieldsUnchanged(['createdAt']) ||
+          (!exists(/databases/$(database)/documents/orgs/$(resource.data.orgId)) &&
+           isOrgOwnerAfter(request.resource.data.orgId))
+        ) &&
+        (
+          (request.resource.data.orgId == resource.data.orgId &&
+           request.resource.data.role == resource.data.role) ||
+          isOrgOwnerAfter(request.resource.data.orgId)
+        );
+
+      allow delete: if false;
+    }
+
+    // ===============================================================
+    // Collection Rules: orgs/{orgId} and Multi-Tenant Subcollections
+    // ===============================================================
+
+    match /orgs/{orgId} {
+      // Any member of this org (or its owner) can read org settings;
+      // safely handles resource == null when checking if a profile's org still exists.
+      allow read: if isAuthenticated() &&
+        ((resource != null && resource.data.ownerUid == request.auth.uid) ||
+         userRoleInOrg(orgId) != '');
+
+      // Any authenticated user may bootstrap their own organization as owner.
+      allow create: if isAuthenticated() &&
+        request.resource.data.ownerUid == request.auth.uid &&
+        isValidOrganization(request.resource.data, orgId);
+
+      // Org owner or org admin may update org settings; id and ownerUid are always immutable.
+      allow update: if canUpdateOrg(orgId) &&
+        isValidOrganization(request.resource.data, orgId);
+
+      // Org owner or org admin may delete the organization.
+      allow delete: if isAuthenticated() &&
+        (resource.data.ownerUid == request.auth.uid || userRoleInOrg(orgId) == 'admin');
+
+      // -------------------------------------------------------------
+      // Subcollection: orgs/{orgId}/members/{memberId}
+      // -------------------------------------------------------------
+      match /members/{memberId} {
+        allow read: if orgRole(orgId) != '';
+
+        allow create: if orgRoleAfter(orgId) in ['owner', 'admin'] &&
+          isValidOrgMember(request.resource.data, orgId, memberId);
+
+        allow update: if orgRoleAfter(orgId) in ['owner', 'admin'] &&
+          areImmutableFieldsUnchanged(['id', 'createdAt']) &&
+          isValidOrgMember(request.resource.data, orgId, memberId);
+
+        allow delete: if orgRole(orgId) in ['owner', 'admin'];
+      }
+
+      // -------------------------------------------------------------
+      // Subcollection: orgs/{orgId}/expenses/{expenseId}
+      // -------------------------------------------------------------
+      match /expenses/{expenseId} {
+        allow read: if orgRole(orgId) != '';
+
+        allow create: if canCreateOwnedWorkflowDoc(orgId, 'ownerId') &&
+          isValidExpense(request.resource.data, orgId, expenseId);
+
+        allow update: if canUpdateExpense(orgId) &&
+          isValidExpense(request.resource.data, orgId, expenseId);
+
+        allow delete: if orgRole(orgId) in ['owner', 'admin'] ||
+          (orgRole(orgId) != '' &&
+           resource.data.ownerId == request.auth.uid &&
+           resource.data.status == 'draft');
+      }
+
+      // -------------------------------------------------------------
+      // Subcollection: orgs/{orgId}/receiptImages/{receiptId}
+      // -------------------------------------------------------------
+      match /receiptImages/{receiptId} {
+        allow read: if orgRole(orgId) != '';
+
+        allow create: if (orgRoleAfter(orgId) in ['owner', 'admin'] ||
+          (orgRoleAfter(orgId) != '' && request.resource.data.uploadedByUid == request.auth.uid)) &&
+          isValidReceiptImage(request.resource.data, orgId, receiptId);
+
+        allow update: if areImmutableFieldsUnchanged(['id', 'uploadedByUid', 'sha256', 'sealedAt', 'createdAt']) &&
+          (orgRoleAfter(orgId) in ['owner', 'admin', 'manager', 'accountant'] ||
+           (orgRoleAfter(orgId) != '' && resource.data.uploadedByUid == request.auth.uid)) &&
+          isValidReceiptImage(request.resource.data, orgId, receiptId);
+
+        allow delete: if orgRole(orgId) in ['owner', 'admin'] ||
+          (orgRole(orgId) != '' && resource.data.uploadedByUid == request.auth.uid);
+      }
+
+      // -------------------------------------------------------------
+      // Subcollection: orgs/{orgId}/reports/{reportId}
+      // -------------------------------------------------------------
+      match /reports/{reportId} {
+        allow read: if orgRole(orgId) != '';
+
+        allow create: if canCreateOwnedWorkflowDoc(orgId, 'ownerId') &&
+          isValidExpenseReport(request.resource.data, orgId, reportId);
+
+        allow update: if canUpdateReport(orgId) &&
+          isValidExpenseReport(request.resource.data, orgId, reportId);
+
+        allow delete: if orgRole(orgId) in ['owner', 'admin'] ||
+          (orgRole(orgId) != '' &&
+           resource.data.ownerId == request.auth.uid &&
+           resource.data.status == 'draft');
+      }
+
+      // -------------------------------------------------------------
+      // Subcollection: orgs/{orgId}/cards/{cardId}
+      // -------------------------------------------------------------
+      match /cards/{cardId} {
+        allow read: if orgRole(orgId) != '';
+
+        allow create: if orgRoleAfter(orgId) in ['owner', 'admin', 'accountant'] &&
+          isValidCorporateCard(request.resource.data, orgId, cardId);
+
+        allow update: if areImmutableFieldsUnchanged(['id', 'orgId', 'createdAt']) &&
+          (orgRoleAfter(orgId) in ['owner', 'admin', 'accountant'] ||
+           (orgRoleAfter(orgId) != '' &&
+            resource.data.holderId == request.auth.uid &&
+            resource.data.status == 'active' &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['spentThisMonth', 'updatedAt']) &&
+            request.resource.data.spentThisMonth >= resource.data.spentThisMonth)) &&
+          isValidCorporateCard(request.resource.data, orgId, cardId);
+
+        allow delete: if orgRole(orgId) in ['owner', 'admin', 'accountant'];
+      }
+
+      // -------------------------------------------------------------
+      // Subcollection: orgs/{orgId}/cardTransactions/{txId}
+      // -------------------------------------------------------------
+      match /cardTransactions/{txId} {
+        allow read: if orgRole(orgId) != '';
+
+        allow create: if (orgRoleAfter(orgId) in ['owner', 'admin', 'accountant'] ||
+          (orgRoleAfter(orgId) != '' && request.resource.data.holderId == request.auth.uid)) &&
+          isValidCardTransaction(request.resource.data, orgId, txId);
+
+        allow update: if areImmutableFieldsUnchanged(['id', 'orgId', 'cardId', 'createdAt']) &&
+          (orgRoleAfter(orgId) in ['owner', 'admin', 'accountant'] ||
+           (orgRoleAfter(orgId) != '' &&
+            resource.data.holderId == request.auth.uid &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['matchedExpenseId']))) &&
+          isValidCardTransaction(request.resource.data, orgId, txId);
+
+        allow delete: if orgRole(orgId) in ['owner', 'admin', 'accountant'];
+      }
+
+      // -------------------------------------------------------------
+      // Subcollection: orgs/{orgId}/budgets/{budgetId}
+      // -------------------------------------------------------------
+      match /budgets/{budgetId} {
+        allow read: if orgRole(orgId) != '';
+
+        allow create: if orgRoleAfter(orgId) in ['owner', 'admin', 'manager', 'accountant'] &&
+          isValidBudget(request.resource.data, orgId, budgetId);
+
+        allow update: if orgRoleAfter(orgId) in ['owner', 'admin', 'manager', 'accountant'] &&
+          areImmutableFieldsUnchanged(['id', 'orgId', 'createdAt']) &&
+          isValidBudget(request.resource.data, orgId, budgetId);
+
+        allow delete: if orgRole(orgId) in ['owner', 'admin', 'manager', 'accountant'];
+      }
+
+      // -------------------------------------------------------------
+      // Subcollection: orgs/{orgId}/travelRequests/{tripId}
+      // -------------------------------------------------------------
+      match /travelRequests/{tripId} {
+        allow read: if orgRole(orgId) != '';
+
+        allow create: if (orgRoleAfter(orgId) in ['owner', 'admin'] ||
+          (orgRoleAfter(orgId) != '' &&
+           request.resource.data.requesterId == request.auth.uid &&
+           request.resource.data.status in ['draft', 'submitted'] &&
+           request.resource.data.cashAdvanceStatus in ['none', 'requested'])) &&
+          isValidTravelRequest(request.resource.data, orgId, tripId);
+
+        allow update: if canUpdateTravel(orgId) &&
+          isValidTravelRequest(request.resource.data, orgId, tripId);
+
+        allow delete: if orgRole(orgId) in ['owner', 'admin'] ||
+          (orgRole(orgId) != '' &&
+           resource.data.requesterId == request.auth.uid &&
+           resource.data.status == 'draft');
+      }
+
+      // -------------------------------------------------------------
+      // Subcollection: orgs/{orgId}/notifications/{notifId}
+      // -------------------------------------------------------------
+      match /notifications/{notifId} {
+        allow read: if orgRole(orgId) != '';
+
+        allow create: if orgRoleAfter(orgId) != '' &&
+          isValidNotification(request.resource.data, orgId, notifId);
+
+        allow update: if areImmutableFieldsUnchanged(['id', 'orgId', 'createdAt']) &&
+          (orgRoleAfter(orgId) in ['owner', 'admin'] ||
+           (orgRoleAfter(orgId) != '' &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']) &&
+            request.resource.data.read == true)) &&
+          isValidNotification(request.resource.data, orgId, notifId);
+
+        allow delete: if orgRole(orgId) in ['owner', 'admin'];
+      }
+
+      // -------------------------------------------------------------
+      // Subcollection: orgs/{orgId}/exports/{exportId}
+      // -------------------------------------------------------------
+      match /exports/{exportId} {
+        allow read: if orgRole(orgId) != '';
+
+        allow create: if orgRoleAfter(orgId) in ['owner', 'admin', 'accountant'] &&
+          isValidExportRecord(request.resource.data, orgId, exportId);
+
+        allow update: if orgRoleAfter(orgId) in ['owner', 'admin', 'accountant'] &&
+          areImmutableFieldsUnchanged(['id', 'orgId', 'createdAt']) &&
+          isValidExportRecord(request.resource.data, orgId, exportId);
+
+        allow delete: if orgRole(orgId) in ['owner', 'admin', 'accountant'];
+      }
+    }
+
+    // ===============================================================
+    // Solo System Helper Functions (`solo`-prefixed, zero collisions)
+    // ===============================================================
+
+    function soloUidUnchanged(uid) {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == null ||
+        request.resource.data.uid == uid;
+    }
+
+    function soloUidNotModified() {
+      return !('uid' in resource.data) ||
+        resource.data.uid == null ||
+        (('uid' in request.resource.data) &&
+          request.resource.data.uid == resource.data.uid);
+    }
+
+    function soloIsNonEmptyString(val, minLen, maxLen) {
       return val is string && val.size() >= minLen && val.size() <= maxLen;
     }
 
-    function isOptionalString(mapData, field, minLen, maxLen) {
+    function soloIsOptionalString(mapData, field, minLen, maxLen) {
       return !(field in mapData) ||
         (mapData[field] is string &&
           mapData[field].size() >= minLen &&
           mapData[field].size() <= maxLen);
     }
 
-    function isOptionalNullableString(mapData, field, minLen, maxLen) {
+    function soloIsOptionalNullableString(mapData, field, minLen, maxLen) {
       return !(field in mapData) ||
         mapData[field] == null ||
         (mapData[field] is string &&
@@ -139,47 +1228,47 @@ service cloud.firestore {
           mapData[field].size() <= maxLen);
     }
 
-    function isValidEmail(email) {
+    function soloIsValidEmail(email) {
       return email is string &&
         email.size() <= 254 &&
         email.matches('^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$');
     }
 
-    function isOptionalNullableEmail(mapData, field) {
+    function soloIsOptionalNullableEmail(mapData, field) {
       return !(field in mapData) ||
         mapData[field] == null ||
         mapData[field] == '' ||
-        isValidEmail(mapData[field]);
+        soloIsValidEmail(mapData[field]);
     }
 
-    function isValidCode(code) {
-      return isNonEmptyString(code, 4, 16) &&
+    function soloIsValidCode(code) {
+      return soloIsNonEmptyString(code, 4, 16) &&
         code.matches('^[A-Za-z0-9_-]{4,16}$');
     }
 
-    function isValidList(listVal, maxSize) {
+    function soloIsValidList(listVal, maxSize) {
       return listVal is list && listVal.size() <= maxSize;
     }
 
-    function isRecentTimestamp(val) {
+    function soloIsRecentTimestamp(val) {
       return val is timestamp &&
         val >= request.time - duration.value(5, 'm') &&
         val <= request.time + duration.value(5, 'm');
     }
 
-    function isValidTimestampOrIso(val) {
+    function soloIsValidTimestampOrIso(val) {
       return val is timestamp ||
         (val is string && val.size() >= 10 && val.size() <= 64);
     }
 
-    function isValidExerciseKey(key) {
+    function soloIsValidExerciseKey(key) {
       return key in [
         'pushup', 'pullup', 'squat', 'plank', 'dip', 'pikePushup',
         'handstand', 'lSit', 'muscleUp', 'burpee', 'chinup', 'lunges'
       ];
     }
 
-    function isValidPrsMap(prs) {
+    function soloIsValidPrsMap(prs) {
       return prs is map &&
         prs.keys().size() <= 12 &&
         prs.keys().hasOnly([
@@ -200,7 +1289,7 @@ service cloud.firestore {
         (!('lunges' in prs) || (prs.lunges is int && prs.lunges >= 0 && prs.lunges <= 10000));
     }
 
-    function isValidProportionsMap(prop) {
+    function soloIsValidProportionsMap(prop) {
       return prop is map &&
         prop.keys().hasOnly(['shoulderScale', 'waistScale', 'limbThickness', 'heightScale']) &&
         (!('shoulderScale' in prop) || (prop.shoulderScale is number && prop.shoulderScale >= 0.2 && prop.shoulderScale <= 3.0)) &&
@@ -209,16 +1298,16 @@ service cloud.firestore {
         (!('heightScale' in prop) || (prop.heightScale is number && prop.heightScale >= 0.2 && prop.heightScale <= 3.0));
     }
 
-    function isValidScanPhotosMap(photos) {
+    function soloIsValidScanPhotosMap(photos) {
       return photos is map &&
         photos.keys().hasOnly(['front', 'left', 'back', 'right']) &&
-        isOptionalString(photos, 'front', 0, 512) &&
-        isOptionalString(photos, 'left', 0, 512) &&
-        isOptionalString(photos, 'back', 0, 512) &&
-        isOptionalString(photos, 'right', 0, 512);
+        soloIsOptionalString(photos, 'front', 0, 512) &&
+        soloIsOptionalString(photos, 'left', 0, 512) &&
+        soloIsOptionalString(photos, 'back', 0, 512) &&
+        soloIsOptionalString(photos, 'right', 0, 512);
     }
 
-    function isValidRecoveryMap(rec) {
+    function soloIsValidRecoveryMap(rec) {
       return rec is map &&
         rec.keys().hasOnly([
           'chest', 'front_delts', 'triceps', 'biceps', 'forearms', 'abs',
@@ -241,7 +1330,7 @@ service cloud.firestore {
         (!('calves' in rec) || (rec.calves is int && rec.calves >= 0 && rec.calves <= 100));
     }
 
-    function isValidDailyQuestMap(q) {
+    function soloIsValidDailyQuestMap(q) {
       return q is map &&
         q.keys().hasOnly([
           'dayNumber', 'splitIndex', 'title', 'primaryMuscles',
@@ -249,64 +1338,70 @@ service cloud.firestore {
         ]) &&
         (!('dayNumber' in q) || (q.dayNumber is int && q.dayNumber >= 0 && q.dayNumber <= 100000)) &&
         (!('splitIndex' in q) || (q.splitIndex is int && q.splitIndex >= 0 && q.splitIndex <= 100000)) &&
-        isOptionalString(q, 'title', 1, 120) &&
-        (!('primaryMuscles' in q) || isValidList(q.primaryMuscles, 20)) &&
-        (!('secondaryMuscles' in q) || isValidList(q.secondaryMuscles, 20)) &&
-        (!('exercises' in q) || isValidList(q.exercises, 30)) &&
+        soloIsOptionalString(q, 'title', 1, 120) &&
+        (!('primaryMuscles' in q) || soloIsValidList(q.primaryMuscles, 20)) &&
+        (!('secondaryMuscles' in q) || soloIsValidList(q.secondaryMuscles, 20)) &&
+        (!('exercises' in q) || soloIsValidList(q.exercises, 30)) &&
         (!('estimatedMinutes' in q) || (q.estimatedMinutes is int && q.estimatedMinutes >= 0 && q.estimatedMinutes <= 600)) &&
-        isOptionalNullableString(q, 'aiAdaptationNote', 0, 1000);
+        soloIsOptionalNullableString(q, 'aiAdaptationNote', 0, 1000);
     }
 
-    function isValidPrTrialMap(t) {
+    function soloIsValidPrTrialMap(t) {
       return t is map &&
         t.keys().hasOnly(['lastPrDateIso', 'consecutiveEasyLogs', 'earlyTrialUnlocked']) &&
-        isOptionalString(t, 'lastPrDateIso', 10, 64) &&
+        soloIsOptionalString(t, 'lastPrDateIso', 10, 64) &&
         (!('consecutiveEasyLogs' in t) || (t.consecutiveEasyLogs is int && t.consecutiveEasyLogs >= 0 && t.consecutiveEasyLogs <= 10000)) &&
         (!('earlyTrialUnlocked' in t) || t.earlyTrialUnlocked is bool);
     }
 
-    function isValidAthleteProfileFields(m) {
-      return isOptionalString(m, 'displayName', 1, 50) &&
-        isOptionalNullableEmail(m, 'signedInEmail') &&
-        isOptionalNullableEmail(m, 'email') &&
+    function soloIsValidAthleteProfileFields(m, uid) {
+      return (!('uid' in m) || m.uid == null || (m.uid is string && m.uid.size() <= 128 && (m.uid == '' || m.uid == uid))) &&
+        soloIsOptionalNullableString(m, 'friendCode', 0, 16) &&
+        soloIsOptionalString(m, 'displayName', 1, 50) &&
+        soloIsOptionalNullableEmail(m, 'signedInEmail') &&
+        soloIsOptionalNullableEmail(m, 'email') &&
         (!('heightCm' in m) || (m.heightCm is number && m.heightCm >= 50 && m.heightCm <= 300)) &&
         (!('weightKg' in m) || (m.weightKg is number && m.weightKg >= 20 && m.weightKg <= 400)) &&
         (!('age' in m) || (m.age is int && m.age >= 10 && m.age <= 120)) &&
-        isOptionalString(m, 'sex', 1, 30) &&
-        isOptionalString(m, 'experienceLevel', 1, 40) &&
+        soloIsOptionalString(m, 'sex', 1, 30) &&
+        soloIsOptionalString(m, 'experienceLevel', 1, 40) &&
         (!('daysPerWeek' in m) || (m.daysPerWeek is int && m.daysPerWeek >= 1 && m.daysPerWeek <= 7)) &&
         (!('sessionMinutes' in m) || (m.sessionMinutes is int && m.sessionMinutes >= 5 && m.sessionMinutes <= 300)) &&
-        isOptionalString(m, 'sleepQuality', 1, 60) &&
-        isOptionalString(m, 'activityLevel', 1, 60) &&
-        isOptionalString(m, 'primaryGoal', 1, 80) &&
-        isOptionalString(m, 'optionalFocus', 0, 80) &&
-        (!('gear' in m) || (isValidList(m.gear, 30) && (m.gear.size() == 0 || isNonEmptyString(m.gear[0], 1, 60)))) &&
-        (!('injuries' in m) || (isValidList(m.injuries, 30) && (m.injuries.size() == 0 || isNonEmptyString(m.injuries[0], 1, 60)))) &&
-        (!('prs' in m) || isValidPrsMap(m.prs)) &&
-        (!('baselineMaxes' in m) || isValidPrsMap(m.baselineMaxes)) &&
-        (!('proportions' in m) || isValidProportionsMap(m.proportions)) &&
-        (!('scanPhotos' in m) || isValidScanPhotosMap(m.scanPhotos)) &&
-        isOptionalString(m, 'geminiApiKey', 0, 256) &&
+        soloIsOptionalString(m, 'sleepQuality', 1, 60) &&
+        soloIsOptionalString(m, 'activityLevel', 1, 60) &&
+        soloIsOptionalString(m, 'primaryGoal', 1, 80) &&
+        soloIsOptionalString(m, 'optionalFocus', 0, 80) &&
+        (!('gear' in m) || (soloIsValidList(m.gear, 30) && (m.gear.size() == 0 || soloIsNonEmptyString(m.gear[0], 1, 60)))) &&
+        (!('injuries' in m) || (soloIsValidList(m.injuries, 30) && (m.injuries.size() == 0 || soloIsNonEmptyString(m.injuries[0], 1, 60)))) &&
+        (!('prs' in m) || soloIsValidPrsMap(m.prs)) &&
+        (!('baselineMaxes' in m) || soloIsValidPrsMap(m.baselineMaxes)) &&
+        (!('proportions' in m) || soloIsValidProportionsMap(m.proportions)) &&
+        (!('scanPhotos' in m) || soloIsValidScanPhotosMap(m.scanPhotos)) &&
+        (!('avatarAppearance' in m) || (m.avatarAppearance is string && m.avatarAppearance in ['clothed', 'shirtless', 'photo'])) &&
+        (!('scanWithShirt' in m) || m.scanWithShirt is bool) &&
+        soloIsOptionalString(m, 'geminiApiKey', 0, 256) &&
+        soloIsOptionalString(m, 'tripoApiKey', 0, 256) &&
         (!('onboardingComplete' in m) || m.onboardingComplete is bool);
     }
 
-    function isValidAthleteProfileMap(p) {
+    function soloIsValidAthleteProfileMap(p, uid) {
       return p is map &&
         p.keys().hasOnly([
-          'displayName', 'signedInEmail', 'email', 'heightCm', 'weightKg',
-          'age', 'sex', 'experienceLevel', 'daysPerWeek', 'sessionMinutes',
-          'sleepQuality', 'activityLevel', 'primaryGoal', 'optionalFocus',
-          'gear', 'injuries', 'prs', 'baselineMaxes', 'proportions',
-          'scanPhotos', 'geminiApiKey', 'onboardingComplete'
+          'uid', 'friendCode', 'displayName', 'signedInEmail', 'email',
+          'heightCm', 'weightKg', 'age', 'sex', 'experienceLevel',
+          'daysPerWeek', 'sessionMinutes', 'sleepQuality', 'activityLevel',
+          'primaryGoal', 'optionalFocus', 'gear', 'injuries', 'prs',
+          'baselineMaxes', 'proportions', 'scanPhotos', 'avatarAppearance',
+          'scanWithShirt', 'geminiApiKey', 'tripoApiKey', 'onboardingComplete'
         ]) &&
-        isValidAthleteProfileFields(p);
+        soloIsValidAthleteProfileFields(p, uid);
     }
 
     // ===============================================================
-    // Domain Validators (Used in BOTH create and update)
+    // Solo System Domain Validators (Called in BOTH create and update)
     // ===============================================================
 
-    function isValidSoloUser(data, uid) {
+    function soloIsValidUser(data, uid) {
       return data.keys().size() > 0 &&
         data.keys().hasOnly([
           'uid', 'friendCode', 'schemaVersion', 'exportedAt', 'createdAt',
@@ -316,71 +1411,70 @@ service cloud.firestore {
           'weightKg', 'age', 'sex', 'experienceLevel', 'daysPerWeek',
           'sessionMinutes', 'sleepQuality', 'activityLevel', 'primaryGoal',
           'optionalFocus', 'gear', 'injuries', 'prs', 'baselineMaxes',
-          'proportions', 'scanPhotos', 'geminiApiKey', 'onboardingComplete'
+          'proportions', 'scanPhotos', 'avatarAppearance', 'scanWithShirt',
+          'geminiApiKey', 'tripoApiKey', 'onboardingComplete'
         ]) &&
-        (!('uid' in data) || (data.uid is string && data.uid == uid)) &&
-        (!('friendCode' in data) || isValidCode(data.friendCode)) &&
         (!('schemaVersion' in data) || (data.schemaVersion is int && data.schemaVersion >= 1 && data.schemaVersion <= 100)) &&
-        (!('exportedAt' in data) || isValidTimestampOrIso(data.exportedAt)) &&
-        (!('createdAt' in data) || isValidTimestampOrIso(data.createdAt)) &&
-        (!('updatedAt' in data) || isValidTimestampOrIso(data.updatedAt)) &&
-        (!('profile' in data) || isValidAthleteProfileMap(data.profile)) &&
-        (!('currentQuest' in data) || isValidDailyQuestMap(data.currentQuest)) &&
-        (!('recoveryMap' in data) || isValidRecoveryMap(data.recoveryMap)) &&
-        (!('prTrial' in data) || isValidPrTrialMap(data.prTrial)) &&
+        (!('exportedAt' in data) || soloIsValidTimestampOrIso(data.exportedAt)) &&
+        (!('createdAt' in data) || soloIsValidTimestampOrIso(data.createdAt)) &&
+        (!('updatedAt' in data) || soloIsValidTimestampOrIso(data.updatedAt)) &&
+        (!('profile' in data) || soloIsValidAthleteProfileMap(data.profile, uid)) &&
+        (!('currentQuest' in data) || soloIsValidDailyQuestMap(data.currentQuest)) &&
+        (!('recoveryMap' in data) || soloIsValidRecoveryMap(data.recoveryMap)) &&
+        (!('prTrial' in data) || soloIsValidPrTrialMap(data.prTrial)) &&
         (!('streakDays' in data) || (data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 100000)) &&
         (!('totalWorkoutsCompleted' in data) || (data.totalWorkoutsCompleted is int && data.totalWorkoutsCompleted >= 0 && data.totalWorkoutsCompleted <= 1000000)) &&
-        (!('challenges' in data) || isValidList(data.challenges, 100)) &&
-        (!('prAlerts' in data) || isValidList(data.prAlerts, 200)) &&
+        (!('challenges' in data) || soloIsValidList(data.challenges, 100)) &&
+        (!('prAlerts' in data) || soloIsValidList(data.prAlerts, 200)) &&
         (!('backupData' in data) ||
           ((data.backupData is string && data.backupData.size() <= 200000) ||
             (data.backupData is map && data.backupData.keys().size() <= 30))) &&
-        isValidAthleteProfileFields(data);
+        soloIsValidAthleteProfileFields(data, uid);
     }
 
-    function isValidPublicProfile(data, uid) {
+    function soloIsValidPublicProfile(data, uid) {
       return data.keys().hasOnly([
           'uid', 'displayName', 'friendCode', 'prs', 'streakDays', 'friendUids', 'updatedAt'
         ]) &&
         data.keys().hasAll([
           'uid', 'displayName', 'friendCode', 'prs', 'streakDays', 'updatedAt'
         ]) &&
-        isNonEmptyString(data.uid, 1, 128) &&
+        soloIsNonEmptyString(data.uid, 1, 128) &&
         data.uid == uid &&
-        isNonEmptyString(data.displayName, 1, 50) &&
-        isValidCode(data.friendCode) &&
-        isValidPrsMap(data.prs) &&
+        soloIsNonEmptyString(data.displayName, 1, 50) &&
+        soloIsValidCode(data.friendCode) &&
+        soloIsValidPrsMap(data.prs) &&
         data.streakDays is int &&
         data.streakDays >= 0 &&
         data.streakDays <= 100000 &&
         (!('friendUids' in data) ||
-          (isValidList(data.friendUids, 200) &&
-            (data.friendUids.size() == 0 || isNonEmptyString(data.friendUids[0], 1, 128)))) &&
+          (soloIsValidList(data.friendUids, 200) &&
+            (data.friendUids.size() == 0 || soloIsNonEmptyString(data.friendUids[0], 1, 128)))) &&
         data.updatedAt is timestamp;
     }
 
-    function isValidFriendRequest(data) {
+    function soloIsValidFriendRequest(data) {
       return data.keys().hasOnly([
           'fromUid', 'fromName', 'toUid', 'toName', 'status', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasAll([
           'fromUid', 'fromName', 'toUid', 'toName', 'status', 'createdAt', 'updatedAt'
         ]) &&
-        isNonEmptyString(data.fromUid, 1, 128) &&
-        isNonEmptyString(data.toUid, 1, 128) &&
+        soloIsNonEmptyString(data.fromUid, 1, 128) &&
+        soloIsNonEmptyString(data.toUid, 1, 128) &&
         data.fromUid != data.toUid &&
-        isNonEmptyString(data.fromName, 1, 50) &&
-        isNonEmptyString(data.toName, 1, 50) &&
+        soloIsNonEmptyString(data.fromName, 1, 50) &&
+        soloIsNonEmptyString(data.toName, 1, 50) &&
         data.status in ['pending', 'accepted', 'declined'] &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
 
-    function isValidParticipantEntry(entry) {
+    function soloIsValidParticipantEntry(entry) {
       return entry is map &&
         entry.keys().hasOnly(['name', 'baseline', 'score', 'deltaLabel']) &&
         entry.keys().hasAll(['name', 'baseline', 'score', 'deltaLabel']) &&
-        isNonEmptyString(entry.name, 1, 50) &&
+        soloIsNonEmptyString(entry.name, 1, 50) &&
         entry.baseline is int &&
         entry.baseline >= 0 &&
         entry.baseline <= 100000 &&
@@ -391,7 +1485,7 @@ service cloud.firestore {
         entry.deltaLabel.size() <= 60;
     }
 
-    function isValidChallenge(data) {
+    function soloIsValidChallenge(data) {
       return data.keys().hasOnly([
           'title', 'exerciseKey', 'exerciseLabel', 'duration', 'scoringMode',
           'inviteCode', 'createdBy', 'daysLeft', 'endsAt', 'participantUids',
@@ -402,13 +1496,13 @@ service cloud.firestore {
           'inviteCode', 'createdBy', 'endsAt', 'participantUids',
           'participants', 'createdAt', 'updatedAt'
         ]) &&
-        isNonEmptyString(data.title, 1, 80) &&
-        isValidExerciseKey(data.exerciseKey) &&
-        isNonEmptyString(data.exerciseLabel, 1, 50) &&
+        soloIsNonEmptyString(data.title, 1, 80) &&
+        soloIsValidExerciseKey(data.exerciseKey) &&
+        soloIsNonEmptyString(data.exerciseLabel, 1, 50) &&
         data.duration in ['weekly', 'monthly', 'yearly'] &&
         data.scoringMode in ['totalVolume', 'peakPr', 'mostImproved'] &&
-        isValidCode(data.inviteCode) &&
-        isNonEmptyString(data.createdBy, 1, 128) &&
+        soloIsValidCode(data.inviteCode) &&
+        soloIsNonEmptyString(data.createdBy, 1, 128) &&
         (!('daysLeft' in data) || (data.daysLeft is int && data.daysLeft >= 0 && data.daysLeft <= 366)) &&
         data.endsAt is timestamp &&
         data.participantUids is list &&
@@ -421,18 +1515,18 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
-    function isValidChallengeScoreUpdate() {
+    function soloIsValidChallengeScoreUpdate() {
       return (request.auth.uid in resource.data.participantUids) &&
         (request.auth.uid in resource.data.participants) &&
         (request.auth.uid in request.resource.data.participants) &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['participants', 'updatedAt']) &&
         request.resource.data.participants.diff(resource.data.participants).affectedKeys().hasOnly([request.auth.uid]) &&
-        isValidParticipantEntry(request.resource.data.participants[request.auth.uid]) &&
+        soloIsValidParticipantEntry(request.resource.data.participants[request.auth.uid]) &&
         request.resource.data.participants[request.auth.uid].baseline == resource.data.participants[request.auth.uid].baseline &&
-        isRecentTimestamp(request.resource.data.updatedAt);
+        soloIsRecentTimestamp(request.resource.data.updatedAt);
     }
 
-    function isValidChallengeJoin() {
+    function soloIsValidChallengeJoin() {
       return !(request.auth.uid in resource.data.participantUids) &&
         !(request.auth.uid in resource.data.participants) &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['participantUids', 'participants', 'updatedAt']) &&
@@ -444,42 +1538,42 @@ service cloud.firestore {
         request.resource.data.participantUids.toSet().difference(resource.data.participantUids.toSet()) == [request.auth.uid].toSet() &&
         (request.auth.uid in request.resource.data.participants) &&
         request.resource.data.participants.diff(resource.data.participants).affectedKeys().hasOnly([request.auth.uid]) &&
-        isValidParticipantEntry(request.resource.data.participants[request.auth.uid]) &&
-        isRecentTimestamp(request.resource.data.updatedAt);
+        soloIsValidParticipantEntry(request.resource.data.participants[request.auth.uid]) &&
+        soloIsRecentTimestamp(request.resource.data.updatedAt);
     }
 
-    function isValidPrAlert(data) {
+    function soloIsValidPrAlert(data) {
       return data.keys().hasOnly([
           'senderUid', 'senderName', 'targetUids', 'message', 'isPr', 'createdAt'
         ]) &&
         data.keys().hasAll([
           'senderUid', 'senderName', 'targetUids', 'message', 'isPr', 'createdAt'
         ]) &&
-        isNonEmptyString(data.senderUid, 1, 128) &&
-        isNonEmptyString(data.senderName, 1, 50) &&
-        isValidList(data.targetUids, 200) &&
-        (data.targetUids.size() == 0 || isNonEmptyString(data.targetUids[0], 1, 128)) &&
-        isNonEmptyString(data.message, 1, 240) &&
+        soloIsNonEmptyString(data.senderUid, 1, 128) &&
+        soloIsNonEmptyString(data.senderName, 1, 50) &&
+        soloIsValidList(data.targetUids, 200) &&
+        (data.targetUids.size() == 0 || soloIsNonEmptyString(data.targetUids[0], 1, 128)) &&
+        soloIsNonEmptyString(data.message, 1, 240) &&
         data.isPr is bool &&
         data.createdAt is timestamp;
     }
 
     // ===============================================================
-    // Collection Rules
+    // Collection Rules: Solo System (`solo_*` isolated collections)
     // ===============================================================
 
     // 1. Private athlete profile, biometrics, workout quest & backup state
     match /solo_users/{uid} {
       allow read: if isOwner(uid);
       allow create: if isOwner(uid) &&
-        uidUnchanged() &&
-        isValidSoloUser(request.resource.data, uid);
+        soloUidUnchanged(uid) &&
+        soloIsValidUser(request.resource.data, uid);
       allow update: if isOwner(uid) &&
-        uidNotModified() &&
+        soloUidNotModified() &&
         (!('createdAt' in resource.data) ||
           (('createdAt' in request.resource.data) &&
             request.resource.data.createdAt == resource.data.createdAt)) &&
-        isValidSoloUser(request.resource.data, uid);
+        soloIsValidUser(request.resource.data, uid);
       allow delete: if isOwner(uid);
     }
 
@@ -487,35 +1581,44 @@ service cloud.firestore {
     match /solo_public_profiles/{uid} {
       allow read: if isAuthenticated();
       allow create: if isOwner(uid) &&
-        isValidPublicProfile(request.resource.data, uid) &&
-        isRecentTimestamp(request.resource.data.updatedAt);
+        soloIsValidPublicProfile(request.resource.data, uid) &&
+        soloIsRecentTimestamp(request.resource.data.updatedAt);
       allow update: if isOwner(uid) &&
-        isValidPublicProfile(request.resource.data, uid) &&
+        soloIsValidPublicProfile(request.resource.data, uid) &&
         request.resource.data.uid == resource.data.uid &&
-        isRecentTimestamp(request.resource.data.updatedAt);
+        soloIsRecentTimestamp(request.resource.data.updatedAt);
       allow delete: if isOwner(uid);
     }
 
     // 3. Friend requests & accepted friendship ledger
     match /solo_friend_requests/{reqId} {
-      allow read: if isAuthenticated() &&
+      // Allows get for participants AND pair-scoped non-existence check (`{uidA}_{uidB}`)
+      allow get: if isAuthenticated() &&
+        ((resource == null &&
+          reqId.split('_').size() == 2 &&
+          (reqId.split('_')[0] == request.auth.uid ||
+            reqId.split('_')[1] == request.auth.uid)) ||
+         (resource != null &&
+          (request.auth.uid == resource.data.fromUid ||
+            request.auth.uid == resource.data.toUid)));
+      allow list: if isAuthenticated() &&
         (request.auth.uid == resource.data.fromUid ||
           request.auth.uid == resource.data.toUid);
       allow create: if isAuthenticated() &&
-        isValidFriendRequest(request.resource.data) &&
+        soloIsValidFriendRequest(request.resource.data) &&
         request.resource.data.fromUid == request.auth.uid &&
         request.resource.data.toUid != request.auth.uid &&
         request.resource.data.status == 'pending' &&
-        isRecentTimestamp(request.resource.data.createdAt) &&
-        isRecentTimestamp(request.resource.data.updatedAt);
+        soloIsRecentTimestamp(request.resource.data.createdAt) &&
+        soloIsRecentTimestamp(request.resource.data.updatedAt);
       allow update: if isAuthenticated() &&
         request.auth.uid == resource.data.toUid &&
-        isValidFriendRequest(request.resource.data) &&
+        soloIsValidFriendRequest(request.resource.data) &&
         resource.data.status == 'pending' &&
         request.resource.data.status in ['accepted', 'declined'] &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt', 'toName']) &&
         areImmutableFieldsUnchanged(['fromUid', 'fromName', 'toUid', 'createdAt']) &&
-        isRecentTimestamp(request.resource.data.updatedAt);
+        soloIsRecentTimestamp(request.resource.data.updatedAt);
       allow delete: if isAuthenticated() &&
         (request.auth.uid == resource.data.fromUid ||
           request.auth.uid == resource.data.toUid);
@@ -525,19 +1628,19 @@ service cloud.firestore {
     match /solo_challenges/{challengeId} {
       allow read: if isAuthenticated();
       allow create: if isAuthenticated() &&
-        isValidChallenge(request.resource.data) &&
+        soloIsValidChallenge(request.resource.data) &&
         request.resource.data.createdBy == request.auth.uid &&
         request.resource.data.participantUids == [request.auth.uid] &&
         request.resource.data.participants.keys().hasOnly([request.auth.uid]) &&
         (request.auth.uid in request.resource.data.participants) &&
-        isValidParticipantEntry(request.resource.data.participants[request.auth.uid]) &&
+        soloIsValidParticipantEntry(request.resource.data.participants[request.auth.uid]) &&
         request.resource.data.endsAt > request.time &&
         request.resource.data.endsAt <= request.time + duration.value(400, 'd') &&
-        isRecentTimestamp(request.resource.data.createdAt) &&
-        isRecentTimestamp(request.resource.data.updatedAt);
+        soloIsRecentTimestamp(request.resource.data.createdAt) &&
+        soloIsRecentTimestamp(request.resource.data.updatedAt);
       allow update: if isAuthenticated() &&
-        isValidChallenge(request.resource.data) &&
-        (isValidChallengeScoreUpdate() || isValidChallengeJoin());
+        soloIsValidChallenge(request.resource.data) &&
+        (soloIsValidChallengeScoreUpdate() || soloIsValidChallengeJoin());
       allow delete: if isAuthenticated() &&
         resource.data.createdBy == request.auth.uid;
     }
@@ -548,15 +1651,18 @@ service cloud.firestore {
         ((request.auth.uid in resource.data.targetUids) ||
           request.auth.uid == resource.data.senderUid);
       allow create: if isAuthenticated() &&
-        isValidPrAlert(request.resource.data) &&
+        soloIsValidPrAlert(request.resource.data) &&
         request.resource.data.senderUid == request.auth.uid &&
-        isRecentTimestamp(request.resource.data.createdAt);
+        soloIsRecentTimestamp(request.resource.data.createdAt);
       allow update: if false;
       allow delete: if isAuthenticated() &&
         resource.data.senderUid == request.auth.uid;
     }
 
-    // Default deny everything else
+    // ===============================================================
+    // Default Deny All Unmatched Paths
+    // ===============================================================
+
     match /{document=**} {
       allow read, write: if false;
     }
