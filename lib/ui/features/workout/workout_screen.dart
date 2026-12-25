@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../data/repositories/solo_repository.dart';
+import '../../../data/services/program_engine.dart';
 import '../../../domain/models/workout_plan.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/anatomy_viewport.dart';
@@ -29,21 +30,41 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
   bool _mode2D = false;
   bool _prAttemptMode = false;
 
+  // Optional free-preview movement from the 18-Movement Library or tapping a resting muscle!
+  MovementCatalogItem? _previewMove;
+
   int _restRemaining = 0;
   Timer? _restTimer;
 
   @override
   void initState() {
     super.initState();
-    _syncExerciseDefaults();
+    _applyFocusDemo(widget.initialDemoKey);
   }
 
-  void _syncExerciseDefaults() {
+  @override
+  void didUpdateWidget(covariant WorkoutScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialDemoKey != null && widget.initialDemoKey != oldWidget.initialDemoKey) {
+      _applyFocusDemo(widget.initialDemoKey);
+    }
+  }
+
+  void _applyFocusDemo(String? focusKey) {
     final exs = widget.repo.currentQuest.exercises;
     if (exs.isEmpty) return;
-    if (widget.initialDemoKey != null) {
-      final found = exs.indexWhere((e) => e.demoKey == widget.initialDemoKey);
-      if (found >= 0) _selectedIdx = found;
+    if (focusKey != null && focusKey.isNotEmpty) {
+      final found = exs.indexWhere((e) => e.demoKey == focusKey);
+      if (found >= 0) {
+        _selectedIdx = found;
+        _previewMove = null;
+      } else {
+        // Jump directly to that exact movement in the 18-movement library!
+        final libFound = ProgramEngine.movementLibrary.where((m) => m.demoKey == focusKey);
+        if (libFound.isNotEmpty) {
+          _previewMove = libFound.first;
+        }
+      }
     }
     if (_selectedIdx >= exs.length) _selectedIdx = 0;
     final ex = exs[_selectedIdx];
@@ -70,6 +91,95 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
     });
   }
 
+  void _openMovementLibrary() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: SoloColors.panel,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        side: BorderSide(color: SoloColors.borderBright),
+      ),
+      builder: (ctx) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.72,
+        maxChildSize: 0.92,
+        builder: (ctx, scrollCtrl) => Column(
+          children: [
+            const SizedBox(height: 10),
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(color: SoloColors.textDim, borderRadius: BorderRadius.circular(99)),
+            ),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(18, 12, 18, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '18 BIOMECHANICAL 3D MOVEMENTS',
+                          style: TextStyle(color: SoloColors.cyan, fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: 1.2),
+                        ),
+                        SizedBox(height: 2),
+                        Text('Tap any exercise to inspect its 3D form', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: ListView.separated(
+                controller: scrollCtrl,
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                itemCount: ProgramEngine.movementLibrary.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 8),
+                itemBuilder: (ctx, i) {
+                  final item = ProgramEngine.movementLibrary[i];
+                  final active = _previewMove?.demoKey == item.demoKey;
+                  return InkWell(
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      setState(() => _previewMove = item);
+                    },
+                    borderRadius: BorderRadius.circular(13),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+                      decoration: BoxDecoration(
+                        color: active ? SoloColors.cyan.withValues(alpha: 0.16) : SoloColors.obsidian,
+                        borderRadius: BorderRadius.circular(13),
+                        border: Border.all(color: active ? SoloColors.cyan : SoloColors.borderDim),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(item.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+                                const SizedBox(height: 2),
+                                Text(item.muscleLabel, style: const TextStyle(color: SoloColors.textMuted, fontSize: 11.5)),
+                              ],
+                            ),
+                          ),
+                          const Icon(Icons.play_circle_outline_rounded, color: SoloColors.cyan, size: 22),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   void dispose() {
     _restTimer?.cancel();
@@ -87,17 +197,15 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
     final currentPr = widget.repo.profile.prs[ex.prKey] ?? ex.targetReps;
     final prReady = widget.repo.prTrial.isTrialReady;
 
+    final activeDemoKey = _previewMove?.demoKey ?? ex.demoKey;
+    final activeTitle = _previewMove?.name ?? ex.name;
+    final activeCues = _previewMove?.cues ?? ex.cues;
     final p = widget.repo.profile;
-    final clothMode = (p.avatarAppearance == 'photo' && widget.repo.frontPhotoDataUrl == null && widget.repo.backPhotoDataUrl == null)
-        ? (p.scanWithShirt ? 'clothed' : 'shirtless')
-        : p.avatarAppearance;
 
     final viewerState = {
       'mode': 'targets',
-      'clothMode': clothMode,
-      if (widget.repo.frontPhotoDataUrl != null) 'frontPhotoDataUrl': widget.repo.frontPhotoDataUrl,
-      if (widget.repo.backPhotoDataUrl != null) 'backPhotoDataUrl': widget.repo.backPhotoDataUrl,
-      'exercise': ex.demoKey,
+      'clothMode': p.avatarAppearance,
+      'exercise': activeDemoKey,
       'slowMo': _slowMo,
       'mode2D': _mode2D,
       'prMode': _prAttemptMode,
@@ -118,9 +226,11 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      _prAttemptMode
-                          ? '⚡ PR TRIAL MODE ACTIVE'
-                          : 'ACTIVE QUEST • EXERCISE ${_selectedIdx + 1}/${exs.length}',
+                      _previewMove != null
+                          ? '3D FORM LIBRARY PREVIEW'
+                          : (_prAttemptMode
+                              ? '⚡ PR TRIAL MODE ACTIVE'
+                              : 'ACTIVE QUEST • EXERCISE ${_selectedIdx + 1}/${exs.length}'),
                       style: TextStyle(
                         color: _prAttemptMode ? SoloColors.violet : SoloColors.cyan,
                         fontSize: 10.5,
@@ -130,35 +240,27 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      ex.name,
+                      activeTitle,
                       style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
                     ),
                   ],
                 ),
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(
-                  color: SoloColors.panel,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: _prAttemptMode ? SoloColors.violet : SoloColors.borderDim,
-                  ),
-                ),
-                child: Text(
-                  'PR: $currentPr ${ex.unit}',
-                  style: TextStyle(
-                    color: _prAttemptMode ? SoloColors.violet : SoloColors.cyan,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                  ),
+              OutlinedButton.icon(
+                onPressed: _openMovementLibrary,
+                icon: const Icon(Icons.view_list_rounded, size: 16),
+                label: const Text('18 MOVES', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: SoloColors.cyan,
+                  side: const BorderSide(color: SoloColors.borderBright),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 10),
 
-          // Exercise Switcher Pills
+          // Exercise Switcher Pills for Today's Quest
           SizedBox(
             height: 36,
             child: ListView.separated(
@@ -167,7 +269,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
               separatorBuilder: (_, _) => const SizedBox(width: 7),
               itemBuilder: (ctx, i) {
                 final item = exs[i];
-                final active = i == _selectedIdx;
+                final active = _previewMove == null && i == _selectedIdx;
                 return ChoiceChip(
                   label: Text(
                     '${item.isCompleted ? "✓ " : ""}${item.name.split(" ").first} (${item.completedSets}/${item.sets})',
@@ -185,6 +287,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                   ),
                   onSelected: (_) {
                     setState(() {
+                      _previewMove = null;
                       _selectedIdx = i;
                       _repsInput = _prAttemptMode
                           ? (widget.repo.profile.prs[item.prKey] ?? item.targetReps) + 2
@@ -197,9 +300,9 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
           ),
           const SizedBox(height: 12),
 
-          // 3D Skinned Demo Stage (with 0.5x Slow-Mo + 2D Schematic toggle)
+          // Cinema 3D Skinned Demo Stage (with 0.5x Slow-Mo + 2D Biomechanics toggle)
           Container(
-            height: 290,
+            height: 300,
             decoration: BoxDecoration(
               color: SoloColors.obsidian,
               borderRadius: BorderRadius.circular(20),
@@ -213,6 +316,26 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                 AnatomyViewport(
                   controller: _viewer,
                   initialState: viewerState,
+                ),
+                Positioned(
+                  top: 10,
+                  left: 10,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: SoloColors.obsidian.withValues(alpha: 0.85),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: SoloColors.borderDim),
+                    ),
+                    child: Text(
+                      'PR: $currentPr ${ex.unit}',
+                      style: TextStyle(
+                        color: _prAttemptMode ? SoloColors.violet : SoloColors.cyan,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
                 ),
                 Positioned(
                   top: 10,
@@ -240,7 +363,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                   child: Wrap(
                     spacing: 6,
                     runSpacing: 6,
-                    children: ex.cues
+                    children: activeCues
                         .map(
                           (c) => Container(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -261,9 +384,23 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
               ],
             ),
           ),
+
+          if (_previewMove != null) ...[
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: () => setState(() => _previewMove = null),
+              icon: const Icon(Icons.arrow_back_rounded, size: 17),
+              label: Text('RETURN TO TODAY\'S QUEST (${ex.name.toUpperCase()})'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: SoloColors.cyan,
+                side: const BorderSide(color: SoloColors.borderBright),
+                padding: const EdgeInsets.symmetric(vertical: 11),
+              ),
+            ),
+          ],
+
           const SizedBox(height: 12),
 
-          // Monthly / AI Easy-Streak PR Trial Banner
           if (prReady)
             Container(
               margin: const EdgeInsets.only(bottom: 12),
@@ -363,7 +500,6 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                 ),
                 const SizedBox(height: 12),
 
-                // Rep Stepper
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   decoration: BoxDecoration(
@@ -405,7 +541,6 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                 ),
                 const SizedBox(height: 12),
 
-                // 1-Tap Effort Selector + Easy Streak Counter
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -459,6 +594,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                         ? null
                         : () async {
                             HapticFeedback.mediumImpact();
+                            setState(() => _previewMove = null);
                             await widget.repo.logSet(
                               exerciseIndex: _selectedIdx,
                               repsDone: _repsInput,

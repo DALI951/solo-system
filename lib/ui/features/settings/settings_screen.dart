@@ -17,19 +17,16 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   late TextEditingController _geminiCtrl;
-  late TextEditingController _tripoCtrl;
 
   @override
   void initState() {
     super.initState();
     _geminiCtrl = TextEditingController(text: widget.repo.profile.geminiApiKey);
-    _tripoCtrl = TextEditingController(text: widget.repo.profile.tripoApiKey);
   }
 
   @override
   void dispose() {
     _geminiCtrl.dispose();
-    _tripoCtrl.dispose();
     super.dispose();
   }
 
@@ -77,7 +74,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
           final isDownloading = updater.status == UpdateStatus.downloading;
           final isReady = updater.status == UpdateStatus.readyToInstall;
           final hasUpdate = updater.status == UpdateStatus.available;
-          final hasPhoto = widget.repo.frontPhotoDataUrl != null || widget.repo.backPhotoDataUrl != null;
 
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
@@ -87,7 +83,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const Text('Profile & Updates', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
               const SizedBox(height: 14),
 
-              // === REAL FIREBASE ACCOUNT CARD ===
+              // === REAL FIREBASE ACCOUNT CARD (GOOGLE + EMAIL) ===
               Container(
                 padding: const EdgeInsets.all(15),
                 decoration: BoxDecoration(
@@ -129,7 +125,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     Text(
                       widget.repo.isSignedIn
                           ? '${p.displayName} (${p.signedInEmail ?? ""})'
-                          : 'Sign up or sign in to sync progress across phones, add friends, and join live Challenges.',
+                          : 'Sign in with Google or Email to sync progress across phones, add friends, and join live Challenges.',
                       style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                     ),
                     const SizedBox(height: 10),
@@ -155,7 +151,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 );
                               },
                               icon: const Icon(Icons.login_rounded, size: 18),
-                              label: const Text('SIGN UP / SIGN IN'),
+                              label: const Text('SIGN IN WITH GOOGLE OR EMAIL'),
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: SoloColors.cyan,
                                 foregroundColor: SoloColors.voidBg,
@@ -283,7 +279,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               const SizedBox(height: 14),
 
-              // === 3D BODY APPEARANCE & 4-SIDE RE-SCAN ===
+              // === 3D ANATOMY STYLE & PROGRAM SETTINGS ===
               Container(
                 padding: const EdgeInsets.all(15),
                 decoration: BoxDecoration(
@@ -294,7 +290,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('3D BODY MODEL & 4-SIDE SCAN', style: TextStyle(color: SoloColors.cyan, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.1)),
+                    const Text('3D ANATOMY STYLE & PROGRAM', style: TextStyle(color: SoloColors.cyan, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.1)),
                     const SizedBox(height: 6),
                     Text(
                       '${p.heightCm}cm • ${p.weightKg.toStringAsFixed(0)}kg (BMI ${p.bmi.toStringAsFixed(1)}) • ${p.primaryGoal}',
@@ -302,30 +298,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                     const SizedBox(height: 10),
                     Wrap(
-                      spacing: 7,
+                      spacing: 8,
                       children: [
                         ChoiceChip(
-                          label: const Text('With Shirt'),
-                          selected: p.avatarAppearance == 'clothed',
+                          label: const Text('Suit X-Ray (Default)'),
+                          selected: p.avatarAppearance == 'suit',
                           selectedColor: SoloColors.cyan,
-                          labelStyle: TextStyle(color: p.avatarAppearance == 'clothed' ? SoloColors.voidBg : SoloColors.textMain, fontWeight: FontWeight.w700),
-                          onSelected: (_) => widget.repo.setAvatarAppearance('clothed'),
+                          labelStyle: TextStyle(color: p.avatarAppearance == 'suit' ? SoloColors.voidBg : SoloColors.textMain, fontWeight: FontWeight.w700),
+                          onSelected: (_) => widget.repo.setAvatarAppearance('suit'),
                         ),
                         ChoiceChip(
-                          label: const Text('Shirtless'),
-                          selected: p.avatarAppearance == 'shirtless',
+                          label: const Text('Full Cinema Anatomy'),
+                          selected: p.avatarAppearance == 'anatomy',
                           selectedColor: SoloColors.violet,
-                          labelStyle: TextStyle(color: p.avatarAppearance == 'shirtless' ? Colors.white : SoloColors.textMain, fontWeight: FontWeight.w700),
-                          onSelected: (_) => widget.repo.setAvatarAppearance('shirtless'),
+                          labelStyle: TextStyle(color: p.avatarAppearance == 'anatomy' ? Colors.white : SoloColors.textMain, fontWeight: FontWeight.w700),
+                          onSelected: (_) => widget.repo.setAvatarAppearance('anatomy'),
                         ),
-                        if (hasPhoto)
-                          ChoiceChip(
-                            label: const Text('My Photo 3D'),
-                            selected: p.avatarAppearance == 'photo',
-                            selectedColor: SoloColors.emerald,
-                            labelStyle: TextStyle(color: p.avatarAppearance == 'photo' ? SoloColors.voidBg : SoloColors.textMain, fontWeight: FontWeight.w700),
-                            onSelected: (_) => widget.repo.setAvatarAppearance('photo'),
-                          ),
                       ],
                     ),
                     const SizedBox(height: 10),
@@ -336,12 +324,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           Navigator.push(
                             context,
                             MaterialPageRoute<void>(
-                              builder: (_) => OnboardingScreen(repo: widget.repo, isRescanMode: true),
+                              builder: (_) => OnboardingScreen(repo: widget.repo, isEditMode: true),
                             ),
                           );
                         },
-                        icon: const Icon(Icons.accessibility_new_rounded),
-                        label: const Text('EDIT INTAKE OR RE-SCAN 4 SIDES'),
+                        icon: const Icon(Icons.tune_rounded),
+                        label: const Text('EDIT BIOMETRICS, MAXES & PROGRAM'),
                       ),
                     ),
                   ],
@@ -349,7 +337,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               const SizedBox(height: 14),
 
-              // === OPTIONAL AI KEYS (GEMINI + TRIPO3D) ===
+              // === OPTIONAL GEMINI AI COACH KEY ===
               Container(
                 padding: const EdgeInsets.all(15),
                 decoration: BoxDecoration(
@@ -360,7 +348,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('OPTIONAL CLOUD AI KEYS', style: TextStyle(color: SoloColors.cyan, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.1)),
+                    const Text('OPTIONAL AI COACH KEY', style: TextStyle(color: SoloColors.cyan, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.1)),
                     const SizedBox(height: 10),
                     TextField(
                       controller: _geminiCtrl,
@@ -371,28 +359,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                     ),
                     const SizedBox(height: 10),
-                    TextField(
-                      controller: _tripoCtrl,
-                      obscureText: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Tripo3D API Key (Optional Cloud Photo-to-3D)',
-                        hintText: 'Optional — on-device 4-photo 3D projection works free',
-                      ),
-                    ),
-                    const SizedBox(height: 10),
                     SizedBox(
                       width: double.infinity,
                       child: ElevatedButton(
                         onPressed: () async {
                           await widget.repo.updateProfile(
-                            p.copyWith(
-                              geminiApiKey: _geminiCtrl.text.trim(),
-                              tripoApiKey: _tripoCtrl.text.trim(),
-                            ),
+                            p.copyWith(geminiApiKey: _geminiCtrl.text.trim()),
                           );
                           if (context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('AI keys saved securely.')),
+                              const SnackBar(content: Text('AI Coach key saved securely.')),
                             );
                           }
                         },
@@ -401,7 +377,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           foregroundColor: SoloColors.cyan,
                           side: const BorderSide(color: SoloColors.borderDim),
                         ),
-                        child: const Text('SAVE KEYS'),
+                        child: const Text('SAVE KEY'),
                       ),
                     ),
                   ],

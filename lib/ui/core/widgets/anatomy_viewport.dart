@@ -41,21 +41,18 @@ class AnatomyViewportController {
   }
 }
 
-/// Hardware-accelerated offline WebGL 3D Sculpted Anatomy + GPU Skinning viewport.
-/// Gracefully displays a placeholder when running headless widget tests on desktop hosts.
+/// Hardware-accelerated offline WebGL 3D Cinema 20-Muscle Anatomy & 13-Bone GPU Skinning viewport.
 class AnatomyViewport extends StatefulWidget {
   const AnatomyViewport({
     super.key,
     required this.controller,
     required this.initialState,
     this.onMuscleTap,
-    this.onPhotoProportions,
   });
 
   final AnatomyViewportController controller;
   final Map<String, dynamic> initialState;
   final void Function(String muscleKey)? onMuscleTap;
-  final void Function(double shoulderScale, double waistScale)? onPhotoProportions;
 
   @override
   State<AnatomyViewport> createState() => _AnatomyViewportState();
@@ -88,12 +85,6 @@ class _AnatomyViewportState extends State<AnatomyViewport> {
               } else if (data['type'] == 'muscleTap' && widget.onMuscleTap != null) {
                 HapticFeedback.selectionClick();
                 widget.onMuscleTap!(data['muscle'].toString());
-              } else if (data['type'] == 'photoProportions' && widget.onPhotoProportions != null) {
-                final sh = (data['shoulderScale'] as num?)?.toDouble();
-                final wa = (data['waistScale'] as num?)?.toDouble();
-                if (sh != null && wa != null) {
-                  widget.onPhotoProportions!(sh, wa);
-                }
               }
             } catch (_) {}
           },
@@ -131,7 +122,7 @@ class _AnatomyViewportState extends State<AnatomyViewport> {
             Icon(Icons.accessibility_new_rounded, size: 64, color: SoloColors.cyan),
             SizedBox(height: 8),
             Text(
-              '3D SCULPTED ANATOMY VIEWPORT',
+              '3D CINEMA ANATOMY VIEWPORT',
               style: TextStyle(
                 color: SoloColors.cyan,
                 fontSize: 11,

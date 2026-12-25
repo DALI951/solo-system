@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'package:flutter/foundation.dart';
 import '../../domain/models/athlete_profile.dart';
 import '../../domain/models/challenge.dart';
@@ -40,10 +39,6 @@ class SoloRepository extends ChangeNotifier {
   List<FriendEntry> friends = [];
   List<PrAlertItem> prAlerts = [];
 
-  // Cached base64 Data URLs for Front & Back captured user photos (projected onto 3D mesh!)
-  String? frontPhotoDataUrl;
-  String? backPhotoDataUrl;
-
   bool isInitialized = false;
   bool choseOfflineGuest = false;
   bool isBusyAction = false;
@@ -62,7 +57,6 @@ class SoloRepository extends ChangeNotifier {
     final saved = await storage.loadState();
     if (saved != null) {
       _hydrateFromMap(saved);
-      await _reloadPhotoDataUrls();
     }
 
     final user = firebase.currentUser;
@@ -75,37 +69,12 @@ class SoloRepository extends ChangeNotifier {
     updater.init().then((_) => updater.checkForUpdates(silent: true));
   }
 
-  Future<void> _reloadPhotoDataUrls() async {
-    frontPhotoDataUrl = await _fileToDataUrl(profile.scanPhotos['front']);
-    backPhotoDataUrl = await _fileToDataUrl(profile.scanPhotos['back']);
-  }
-
-  Future<String?> _fileToDataUrl(String? path) async {
-    if (path == null || path.isEmpty) return null;
-    try {
-      final f = File(path);
-      if (!await f.exists()) return null;
-      final bytes = await f.readAsBytes();
-      final lower = path.toLowerCase();
-      final mime = lower.endsWith('.png') ? 'image/png' : 'image/jpeg';
-      return 'data:$mime;base64,${base64Encode(bytes)}';
-    } catch (_) {
-      return null;
-    }
-  }
-
   Future<void> _bindSignedInUser(String uid, String? email, String? displayName) async {
     final code = FirebaseSyncService.generateFriendCode(uid);
-    // Try pulling cloud state first if local onboarding isn't complete yet
     try {
       final cloud = await firebase.pullUserState(uid);
       if (cloud != null && cloud['profile'] is Map<String, dynamic>) {
-        final localPhotos = Map<String, String>.from(profile.scanPhotos);
         _hydrateFromMap(cloud);
-        if (localPhotos.isNotEmpty && profile.scanPhotos.isEmpty) {
-          profile = profile.copyWith(scanPhotos: localPhotos);
-        }
-        await _reloadPhotoDataUrls();
       }
     } catch (_) {}
 
@@ -141,6 +110,17 @@ class SoloRepository extends ChangeNotifier {
     await refreshFriends();
     await _persist();
     notifyListeners();
+  }
+
+  Future<void> signInWithGoogle() async {
+    final user = await firebase.signInWithGoogle();
+    choseOfflineGuest = false;
+    await _bindSignedInUser(user.uid, user.email, user.displayName);
+    await _syncCloudSafe();
+    final welcomeName = (user.displayName != null && user.displayName!.trim().isNotEmpty)
+        ? user.displayName!.trim()
+        : profile.displayName;
+    showBanner('GOOGLE SIGNED IN', 'Welcome $welcomeName! Friend Code: ${profile.friendCode}', violet: false);
   }
 
   Future<void> signUpWithEmail({
@@ -215,22 +195,50 @@ class SoloRepository extends ChangeNotifier {
   Future<void> respondFriend(String requestId, {required bool accept}) async {
     await firebase.respondFriendRequest(requestId, accept: accept);
     await refreshFriends();
-    showBanner(accept ? 'FRIEND ADDED' : 'REQUEST DECLINED', accept ? 'You can now compete & get PR alerts!' : 'Removed request.', violet: false);
+    showBanner(
+      accept ? 'FRIEND ADDED' : 'REQUEST DECLINED',
+      accept ? 'You can now compete & get PR alerts!' : 'Removed request.',
+      violet: false,
+    );
   }
 
   void _hydrateFromMap(Map<String, dynamic> map) {
+    final schemaVer = (map['schemaVersion'] as num?)?.toInt() ?? 1;
     if (map['profile'] is Map<String, dynamic>) {
       profile = AthleteProfile.fromJson(map['profile'] as Map<String, dynamic>);
     }
-    if (map['currentQuest'] is Map<String, dynamic>) {
+
+    // Merge saved recovery values cleanly onto the full 20-muscle default map
+    final mergedRec = ProgramEngine.defaultRecoveryMap();
+    if (map['recoveryMap'] is Map<String, dynamic>) {
+      for (final e in (map['recoveryMap'] as Map<String, dynamic>).entries) {
+        final v = (e.value as num?)?.toInt();
+        if (v != null) {
+          if (e.key == 'abs') {
+            mergedRec['upper_abs'] = v;
+            mergedRec['lower_abs'] = v;
+          } else {
+            mergedRec[e.key] = v;
+          }
+        }
+      }
+    }
+    recoveryMap = mergedRec;
+
+    if (map['currentQuest'] is Map<String, dynamic> && schemaVer >= 3) {
       currentQuest = DailyQuest.fromJson(map['currentQuest'] as Map<String, dynamic>);
+    } else if (map['currentQuest'] is Map<String, dynamic>) {
+      // Auto-upgrade legacy v1.0/v1.1 quest to accurate per-exercise demoKeys & 20-muscle keys!
+      final oldQ = DailyQuest.fromJson(map['currentQuest'] as Map<String, dynamic>);
+      currentQuest = ProgramEngine.generateDailyQuest(
+        profile,
+        dayNumber: oldQ.dayNumber,
+        splitIndex: oldQ.splitIndex,
+      );
     } else {
       currentQuest = ProgramEngine.generateDailyQuest(profile, dayNumber: 1, splitIndex: 0);
     }
-    if (map['recoveryMap'] is Map<String, dynamic>) {
-      recoveryMap = (map['recoveryMap'] as Map<String, dynamic>)
-          .map((k, v) => MapEntry(k, (v as num).toInt()));
-    }
+
     if (map['prTrial'] is Map<String, dynamic>) {
       prTrial = PrTrialState.fromJson(map['prTrial'] as Map<String, dynamic>);
     }
@@ -245,7 +253,7 @@ class SoloRepository extends ChangeNotifier {
   }
 
   Map<String, dynamic> _toPersistMap() => {
-        'schemaVersion': 2,
+        'schemaVersion': 3,
         'exportedAt': DateTime.now().toIso8601String(),
         'profile': profile.toJson(),
         'currentQuest': currentQuest.toJson(),
@@ -294,19 +302,13 @@ class SoloRepository extends ChangeNotifier {
     isBusyAction = true;
     notifyListeners();
     try {
-      final hasPhotos = newProfile.hasFrontOrBackPhoto;
       profile = newProfile.copyWith(
         onboardingComplete: true,
         baselineMaxes: Map<String, int>.from(newProfile.prs),
-        // Auto-show their real photo 3D mesh if captured, otherwise respect With Shirt / Shirtless choice!
-        avatarAppearance: hasPhotos
-            ? 'photo'
-            : (newProfile.scanWithShirt ? 'clothed' : 'shirtless'),
       );
-      await _reloadPhotoDataUrls();
       currentQuest = ProgramEngine.generateDailyQuest(profile, dayNumber: 1, splitIndex: 0);
       await _persist();
-      showBanner('PROGRAM CALIBRATED', 'Your 3D body & personalized ${profile.primaryGoal} plan are live!', violet: false);
+      showBanner('PROGRAM CALIBRATED', 'Your personalized ${profile.primaryGoal} split is live!', violet: false);
     } finally {
       isBusyAction = false;
       notifyListeners();
@@ -315,7 +317,6 @@ class SoloRepository extends ChangeNotifier {
 
   Future<void> updateProfile(AthleteProfile updated, {bool rebuildQuest = false}) async {
     profile = updated;
-    await _reloadPhotoDataUrls();
     if (rebuildQuest) {
       currentQuest = ProgramEngine.generateDailyQuest(
         profile,
@@ -357,6 +358,13 @@ class SoloRepository extends ChangeNotifier {
 
       final curRec = recoveryMap[ex.muscleKey] ?? 90;
       recoveryMap[ex.muscleKey] = (curRec - 14).clamp(25, 100);
+      if (ex.muscleKey == 'chest') {
+        recoveryMap['upper_chest'] = ((recoveryMap['upper_chest'] ?? 95) - 10).clamp(25, 100);
+        recoveryMap['serratus'] = ((recoveryMap['serratus'] ?? 95) - 8).clamp(30, 100);
+      } else if (ex.muscleKey == 'lats') {
+        recoveryMap['mid_back'] = ((recoveryMap['mid_back'] ?? 80) - 10).clamp(25, 100);
+        recoveryMap['rear_delts'] = ((recoveryMap['rear_delts'] ?? 85) - 8).clamp(30, 100);
+      }
       await _creditChallengesVolume(ex.prKey, repsDone);
 
       final oldPr = profile.prs[ex.prKey] ?? 0;
@@ -559,7 +567,6 @@ class SoloRepository extends ChangeNotifier {
       final decoded = jsonDecode(rawJson) as Map<String, dynamic>;
       if (decoded['profile'] is! Map<String, dynamic>) return false;
       _hydrateFromMap(decoded);
-      await _reloadPhotoDataUrls();
       await _persist();
       showBanner('BACKUP RESTORED', 'Profile, PRs & Challenges restored cleanly.', violet: false);
       notifyListeners();

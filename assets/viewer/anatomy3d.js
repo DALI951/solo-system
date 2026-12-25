@@ -70,7 +70,7 @@
     bulgarian_squat: { yaw: 0.98,  pitch: 0.12, dist: 2.90, targetY: -0.16 },
     lunge:           { yaw: 0.96,  pitch: 0.10, dist: 2.95, targetY: -0.14 },
     glute_bridge:    { yaw: 1.08,  pitch: 0.20, dist: 2.85, targetY: -0.48 },
-    calf_raise:      { yaw: 2.45,  pitch: 0.06, dist: 2.70, targetY: -0.22 },
+    calf_raise:      { yaw: 2.48,  pitch: 0.06, dist: 3.15, targetY:  0.04 },
     plank:           { yaw: 1.02,  pitch: 0.18, dist: 2.75, targetY: -0.40 },
     side_plank:      { yaw: 0.38,  pitch: 0.16, dist: 2.78, targetY: -0.38 },
     leg_raise:       { yaw: 1.08,  pitch: 0.18, dist: 2.88, targetY: -0.42 },
@@ -574,16 +574,16 @@
       };
 
     } else if (exercise === 'side_plank') {
-      // Side Plank — rotated 90° onto right forearm & stacked feet, left arm skyward!
-      floorY = -0.68;
+      // Side Plank — rotated 90° onto left forearm (+X faces down!) & stacked feet, right arm (-X) skyward!
+      floorY = -0.72;
       const pulse = 0.5 + 0.5 * Math.sin(phase * 2.4);
-      rootT = [0, -0.40 + pulse * 0.025, 0];
-      rootR = [0, 0, -1.26]; // sideways horizontal plank!
+      rootT = [0, -0.36 + pulse * 0.024, 0];
+      rootR = [0, 0, -1.26]; // +X (left side) faces DOWN toward floor, -X (right side) faces UP!
       rot.head = [0, 0, 0.16];
-      rot.rShoulder = [0, 0, -1.42]; // supporting arm straight down to floor
-      rot.rElbow = [-1.45, 0, 0];
-      rot.lShoulder = [0, 0,  1.58]; // top arm extended straight up skyward!
-      rot.lElbow = [-0.08, 0, 0];
+      rot.lShoulder = [0, 0,  1.42]; // bottom supporting arm straight down to floor under shoulder
+      rot.lElbow    = [-1.46, 0, 0]; // forearm braced cleanly forward on mat
+      rot.rShoulder = [0, 0, -1.56]; // top arm extended straight skyward!
+      rot.rElbow    = [-0.08, 0, 0];
       activeGlowBoost = {
         obliques: 0.86 + pulse * 0.55, serratus: 0.68 + pulse * 0.45,
         side_delts: 0.60 + pulse * 0.40, lower_abs: 0.56 + pulse * 0.35,
@@ -1000,8 +1000,8 @@
 
       this._uploadSculptedHuman();
       this.ringGpu   = this._uploadProp(buildFloorRing());
-      this.barGpu    = this._uploadProp(buildBar(1.24, 0.02, 0.64, 0.021));
-      this.lowBarGpu = this._uploadProp(buildBar(0.08, -0.14, 0.62, 0.020));
+      this.barGpu    = this._uploadProp(buildBar(1.14, 0.02, 0.64, 0.021));
+      this.lowBarGpu = this._uploadProp(buildBar(0.32, -0.22, 0.62, 0.020));
       this.benchGpu  = this._uploadProp(buildBox(0, 0, 0, 0.68, 0.36, 0.38));
 
       const mana = buildManaParticles();

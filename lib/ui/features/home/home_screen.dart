@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../data/repositories/solo_repository.dart';
+import '../../../data/services/program_engine.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/anatomy_viewport.dart';
 
-/// Flagship Layout 02 — Floating Callout Radar
-/// Full-bleed sculpted 3D anatomical figure with real-time 3D-tracked Front & Back callouts,
-/// Targets / Recovery toggle, interactive Muscle Inspector sheet, and Live AI Swap.
+/// Flagship Layout 02 — Floating Callout Radar with Cinema 20-Muscle 3D Anatomy
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
@@ -29,20 +28,26 @@ class _HomeScreenState extends State<HomeScreen> {
   String _facing = 'front';      // front | back
 
   static const Map<String, String> _muscleTitles = {
-    'chest': 'Pectoralis Major (Chest)',
-    'front_delts': 'Anterior & Lateral Delts',
-    'triceps': 'Triceps Brachii',
+    'upper_chest': 'Upper Chest (Clavicular Pecs)',
+    'chest': 'Mid & Lower Chest (Pectoralis Major)',
+    'front_delts': 'Front Delts (Anterior Deltoid)',
+    'side_delts': 'Side Delts (Lateral Deltoid)',
+    'rear_delts': 'Rear Delts (Posterior Deltoid)',
     'biceps': 'Biceps Brachii',
-    'forearms': 'Forearms & Grip',
-    'abs': 'Rectus Abdominis (Core)',
+    'triceps': 'Triceps Brachii (Horseshoe)',
+    'forearms': 'Forearms & Brachioradialis',
+    'upper_abs': 'Upper Abs (Rectus Abdominis)',
+    'lower_abs': 'Lower Abs & Hip Flexors',
     'obliques': 'External Obliques',
-    'traps': 'Trapezius',
+    'serratus': 'Serratus Anterior',
+    'traps': 'Upper & Mid Trapezius',
+    'mid_back': 'Rhomboids & Infraspinatus',
     'lats': 'Latissimus Dorsi (Lats)',
-    'lower_back': 'Erector Spinae',
-    'glutes': 'Gluteus Maximus',
-    'quads': 'Quadriceps',
-    'hamstrings': 'Hamstrings',
-    'calves': 'Gastrocnemius (Calves)',
+    'lower_back': 'Lower Back (Erector Spinae)',
+    'glutes': 'Gluteus Maximus & Medius',
+    'quads': 'Quadriceps (VMO & Sweep)',
+    'hamstrings': 'Hamstrings (Biceps Femoris)',
+    'calves': 'Calves (Gastrocnemius & Soleus)',
   };
 
   Map<String, dynamic> _buildViewerState() {
@@ -52,15 +57,18 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final calloutsFront = <Map<String, dynamic>>[];
     final slotsFront = [
-      ('chest', 'CHEST', '#00e5ff', 0.24),
-      ('front_delts', 'DELTS', '#00e5ff', 0.16),
-      ('triceps', 'TRICEPS', '#38bdf8', 0.37),
-      ('abs', 'CORE', '#00e5ff', 0.46),
+      ('chest', 'CHEST', '#00e5ff', 0.23),
+      ('front_delts', 'FRONT DELTS', '#00e5ff', 0.14),
+      ('side_delts', 'SIDE DELTS', '#38bdf8', 0.16),
+      ('biceps', 'BICEPS', '#00e5ff', 0.32),
+      ('upper_abs', 'UPPER ABS', '#00e5ff', 0.42),
+      ('lower_abs', 'LOWER ABS', '#00e5ff', 0.50),
+      ('obliques', 'OBLIQUES', '#38bdf8', 0.52),
       ('quads', 'QUADS', '#00e5ff', 0.64),
     ];
     for (final (key, lbl, color, yPct) in slotsFront) {
       final ex = exByMuscle[key];
-      if (ex != null) {
+      if (ex != null && calloutsFront.length < 4) {
         calloutsFront.add({
           'key': key,
           'lbl': lbl,
@@ -70,26 +78,35 @@ class _HomeScreenState extends State<HomeScreen> {
         });
       }
     }
-    if (calloutsFront.isEmpty) {
+    if (calloutsFront.length < 3) {
       calloutsFront.add({
-        'key': 'abs',
-        'lbl': 'CORE',
-        'sub': 'Ready • ${rec['abs'] ?? 95}%',
-        'color': '#00e5ff',
-        'yPct': 0.45,
+        'key': 'serratus',
+        'lbl': 'SERRATUS',
+        'sub': 'Ready • ${rec['serratus'] ?? 96}%',
+        'color': '#38bdf8',
+        'yPct': 0.34,
       });
     }
 
-    final calloutsBack = [
-      {'key': 'traps', 'lbl': 'TRAPS', 'sub': '${rec['traps'] ?? 78}% Ready', 'color': '#94a3b8', 'yPct': 0.19},
+    final calloutsBack = <Map<String, dynamic>>[
+      {'key': 'traps', 'lbl': 'TRAPS', 'sub': '${rec['traps'] ?? 78}% Ready', 'color': '#94a3b8', 'yPct': 0.16},
       {
         'key': 'lats',
         'lbl': 'LATS',
         'sub': exByMuscle.containsKey('lats')
-            ? '${exByMuscle['lats']!.sets}×${exByMuscle['lats']!.targetReps} Pull'
+            ? '${exByMuscle['lats']!.sets}×${exByMuscle['lats']!.targetReps} ${exByMuscle['lats']!.name.split(" ").first}'
             : '${rec['lats'] ?? 72}% Rec',
         'color': exByMuscle.containsKey('lats') ? '#00e5ff' : '#f59e0b',
-        'yPct': 0.34,
+        'yPct': 0.29,
+      },
+      {
+        'key': 'triceps',
+        'lbl': 'TRICEPS',
+        'sub': exByMuscle.containsKey('triceps')
+            ? '${exByMuscle['triceps']!.sets}×${exByMuscle['triceps']!.targetReps} Dips'
+            : '${rec['triceps'] ?? 96}% Ready',
+        'color': exByMuscle.containsKey('triceps') ? '#00e5ff' : '#38bdf8',
+        'yPct': 0.40,
       },
       {
         'key': 'glutes',
@@ -98,21 +115,23 @@ class _HomeScreenState extends State<HomeScreen> {
             ? '${exByMuscle['glutes']!.sets}×${exByMuscle['glutes']!.targetReps} Bridges'
             : '${rec['glutes'] ?? 46}% Rec',
         'color': exByMuscle.containsKey('glutes') ? '#00e5ff' : '#f43f5e',
-        'yPct': 0.51,
+        'yPct': 0.53,
       },
-      {'key': 'hamstrings', 'lbl': 'HAMSTRINGS', 'sub': '${rec['hamstrings'] ?? 44}% Rec', 'color': '#f43f5e', 'yPct': 0.66},
+      {
+        'key': 'calves',
+        'lbl': 'CALVES',
+        'sub': exByMuscle.containsKey('calves')
+            ? '${exByMuscle['calves']!.sets}×${exByMuscle['calves']!.targetReps} Raises'
+            : '${rec['calves'] ?? 66}% Rec',
+        'color': exByMuscle.containsKey('calves') ? '#00e5ff' : '#f59e0b',
+        'yPct': 0.69,
+      },
     ];
 
     final p = widget.repo.profile;
-    final clothMode = (p.avatarAppearance == 'photo' && widget.repo.frontPhotoDataUrl == null && widget.repo.backPhotoDataUrl == null)
-        ? (p.scanWithShirt ? 'clothed' : 'shirtless')
-        : p.avatarAppearance;
-
     return {
       'mode': _layerMode,
-      'clothMode': clothMode,
-      if (widget.repo.frontPhotoDataUrl != null) 'frontPhotoDataUrl': widget.repo.frontPhotoDataUrl,
-      if (widget.repo.backPhotoDataUrl != null) 'backPhotoDataUrl': widget.repo.backPhotoDataUrl,
+      'clothMode': p.avatarAppearance, // suit | anatomy
       'exercise': 'idle',
       'showCallouts': true,
       'prMode': widget.repo.prTrial.isTrialReady,
@@ -135,17 +154,18 @@ class _HomeScreenState extends State<HomeScreen> {
         ? SoloColors.crimson
         : (rec < 85 ? SoloColors.amber : SoloColors.emerald);
 
-    String prText = 'Push-Up PR: ${widget.repo.profile.prs['pushup'] ?? 22}';
-    String demoKey = 'pushup';
+    // Every single one of the 20 muscles maps directly to its TRUE matching 3D exercise!
+    final demoKey = matched.isNotEmpty
+        ? matched.first.demoKey
+        : ProgramEngine.bestDemoForMuscle(muscleKey);
+
+    String prText = 'Push-Up PR: ${widget.repo.profile.prs['pushup'] ?? 20}';
     if (muscleKey == 'quads' || muscleKey == 'glutes' || muscleKey == 'hamstrings' || muscleKey == 'calves') {
-      prText = 'Squat PR: ${widget.repo.profile.prs['squat'] ?? 45}';
-      demoKey = 'squat';
-    } else if (muscleKey == 'lats' || muscleKey == 'traps' || muscleKey == 'biceps') {
-      prText = 'Pull-Up PR: ${widget.repo.profile.prs['pullup'] ?? 7}';
-      demoKey = 'pullup';
-    } else if (muscleKey == 'abs' || muscleKey == 'obliques') {
-      prText = 'Plank PR: ${widget.repo.profile.prs['plank'] ?? 75}s';
-      demoKey = 'plank';
+      prText = 'Squat PR: ${widget.repo.profile.prs['squat'] ?? 40}';
+    } else if (muscleKey == 'lats' || muscleKey == 'mid_back' || muscleKey == 'traps' || muscleKey == 'rear_delts' || muscleKey == 'biceps' || muscleKey == 'forearms') {
+      prText = 'Pull-Up PR: ${widget.repo.profile.prs['pullup'] ?? 5}';
+    } else if (muscleKey == 'upper_abs' || muscleKey == 'lower_abs' || muscleKey == 'obliques' || muscleKey == 'lower_back') {
+      prText = 'Plank PR: ${widget.repo.profile.prs['plank'] ?? 60}s';
     }
 
     showModalBottomSheet<void>(
@@ -173,7 +193,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             const SizedBox(height: 14),
             Text(
-              '${isPrimary ? "TODAY'S PRIMARY TARGET" : "RECOVERY STATUS"}  •  $rec% RECOVERED',
+              '${isPrimary ? "TODAY'S PRIMARY TARGET" : "20-MUSCLE RECOVERY SCAN"}  •  $rec% RECOVERED',
               style: TextStyle(
                 color: recColor,
                 fontSize: 11,
@@ -320,12 +340,12 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final quest = widget.repo.currentQuest;
     final prReady = widget.repo.prTrial.isTrialReady;
+    final isAnatomy = widget.repo.profile.avatarAppearance == 'anatomy';
 
     return SafeArea(
       bottom: false,
       child: Column(
         children: [
-          // Top Minimal Header
           Padding(
             padding: const EdgeInsets.fromLTRB(18, 10, 18, 4),
             child: Row(
@@ -335,12 +355,12 @@ class _HomeScreenState extends State<HomeScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'DAY ${quest.dayNumber}  •  ${widget.repo.streakDays}D STREAK',
+                        'DAY ${quest.dayNumber}  •  ${widget.repo.streakDays}D STREAK  •  20 MUSCLES',
                         style: const TextStyle(
                           color: SoloColors.textMuted,
-                          fontSize: 10.5,
+                          fontSize: 10,
                           fontWeight: FontWeight.w700,
-                          letterSpacing: 1.3,
+                          letterSpacing: 1.2,
                         ),
                       ),
                       const SizedBox(height: 2),
@@ -357,7 +377,6 @@ class _HomeScreenState extends State<HomeScreen> {
                     ],
                   ),
                 ),
-                // Dual-Layer Toggle Pill: Targets vs Recovery
                 Container(
                   padding: const EdgeInsets.all(3),
                   decoration: BoxDecoration(
@@ -405,7 +424,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
 
-          // Full-Bleed Sculpted 3D Anatomy Centerpiece + Dynamic Callouts
+          // Full-Bleed Cinema 20-Muscle 3D Anatomy Centerpiece + Dynamic Callouts
           Expanded(
             child: Stack(
               children: [
@@ -422,7 +441,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                       decoration: BoxDecoration(
-                        color: SoloColors.obsidian.withValues(alpha: 0.82),
+                        color: SoloColors.obsidian.withValues(alpha: 0.84),
                         borderRadius: BorderRadius.circular(99),
                         border: Border.all(color: Colors.white12),
                       ),
@@ -448,24 +467,17 @@ class _HomeScreenState extends State<HomeScreen> {
                             },
                           ),
                           _StagePill(
-                            label: widget.repo.profile.avatarAppearance == 'shirtless'
-                                ? 'SHIRTLESS'
-                                : (widget.repo.profile.avatarAppearance == 'photo' ? 'MY 3D' : 'SHIRT ON'),
+                            label: isAnatomy ? 'ANATOMY' : 'SUIT X-RAY',
                             active: true,
                             textColor: SoloColors.cyan,
                             onTap: () {
                               HapticFeedback.selectionClick();
-                              final cur = widget.repo.profile.avatarAppearance;
-                              final hasPhoto = widget.repo.frontPhotoDataUrl != null || widget.repo.backPhotoDataUrl != null;
-                              final next = cur == 'clothed'
-                                  ? 'shirtless'
-                                  : (cur == 'shirtless' && hasPhoto ? 'photo' : 'clothed');
-                              widget.repo.setAvatarAppearance(next);
+                              widget.repo.setAvatarAppearance(isAnatomy ? 'suit' : 'anatomy');
                             },
                           ),
                           _StagePill(
                             label: widget.repo.challenges.isEmpty
-                                ? 'CHALLENGES'
+                                ? 'RIVALS'
                                 : 'RANK #${widget.repo.challenges.first.myRank()}',
                             active: false,
                             textColor: const Color(0xFFD8B4FE),
@@ -527,7 +539,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       children: quest.exercises
                           .map(
                             (e) => Container(
-                              width: 14,
+                              width: 12,
                               height: 4,
                               margin: const EdgeInsets.only(left: 4),
                               decoration: BoxDecoration(
@@ -657,7 +669,7 @@ class _StagePill extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
           color: active ? SoloColors.cyan.withValues(alpha: 0.2) : Colors.transparent,
           borderRadius: BorderRadius.circular(99),

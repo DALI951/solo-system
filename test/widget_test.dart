@@ -4,19 +4,21 @@ import 'package:solo_system/domain/models/athlete_profile.dart';
 import 'package:solo_system/domain/models/workout_plan.dart';
 
 void main() {
-  group('ProgramEngine exercise-science scaling', () {
-    test('0 push-ups steps down safely to Incline Push-Ups', () {
+  group('ProgramEngine 20-muscle & distinct biomechanical movement verification', () {
+    test('0 push-ups steps down safely to Incline Push-Ups with incline_pushup demoKey', () {
       const profile = AthleteProfile(primaryGoal: 'Build Muscle');
       final rx = ProgramEngine.prescribeMovement('pushup', 0, profile);
       expect(rx.exerciseName, contains('Incline'));
+      expect(rx.demoKey, 'incline_pushup');
       expect(rx.sets, 3);
       expect(rx.targetReps, 8);
     });
 
-    test('35+ push-ups steps up to harder Diamond/Archer variation for Build Muscle', () {
+    test('35+ push-ups steps up to Diamond/Archer with diamond_pushup demoKey', () {
       const profile = AthleteProfile(primaryGoal: 'Build Muscle');
       final rx = ProgramEngine.prescribeMovement('pushup', 38, profile);
       expect(rx.exerciseName, contains('Diamond'));
+      expect(rx.demoKey, 'diamond_pushup');
     });
 
     test('Wrist injury flag swaps push-ups to neutral/knuckle variation', () {
@@ -25,18 +27,31 @@ void main() {
       expect(rx.exerciseName, contains('Knuckle'));
     });
 
-    test('0 pull-ups with bar prescribes Inverted Rows + Negatives', () {
+    test('0 pull-ups with bar prescribes Inverted Rows + Negatives with inverted_row demoKey', () {
       const profile = AthleteProfile(gear: ['Bodyweight', 'Pull-Up Bar']);
       final rx = ProgramEngine.prescribeMovement('pullup', 0, profile);
       expect(rx.exerciseName, contains('Negatives'));
+      expect(rx.demoKey, 'inverted_row');
     });
 
-    test('Generates valid DailyQuest with primary muscles and exercises', () {
+    test('Every exercise within each split has a UNIQUE biomechanical demoKey (never duplicated!)', () {
       const profile = AthleteProfile(heightCm: 180, weightKg: 78);
-      final q = ProgramEngine.generateDailyQuest(profile, dayNumber: 1, splitIndex: 0);
-      expect(q.title, 'UPPER PUSH & CORE');
-      expect(q.primaryMuscles, contains('chest'));
-      expect(q.exercises.length, greaterThanOrEqualTo(3));
+      for (var split = 0; split < 3; split++) {
+        final q = ProgramEngine.generateDailyQuest(profile, dayNumber: split + 1, splitIndex: split);
+        final keys = q.exercises.map((e) => e.demoKey).toList();
+        expect(keys.toSet().length, keys.length, reason: 'Split $split had duplicate demoKeys: $keys');
+      }
+    });
+
+    test('Recovery map tracks all 20 distinct anatomical muscle groups', () {
+      final rec = ProgramEngine.defaultRecoveryMap();
+      expect(rec.length, 20);
+      expect(rec.keys, containsAll([
+        'upper_chest', 'chest', 'front_delts', 'side_delts', 'rear_delts',
+        'biceps', 'triceps', 'forearms', 'upper_abs', 'lower_abs',
+        'obliques', 'serratus', 'traps', 'mid_back', 'lats',
+        'lower_back', 'glutes', 'quads', 'hamstrings', 'calves',
+      ]));
     });
 
     test('PR trial triggers when monthly cadence or early breakthrough unlocked', () {
