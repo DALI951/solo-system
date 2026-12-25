@@ -41,6 +41,8 @@ class BodyProportions {
 
 class AthleteProfile {
   const AthleteProfile({
+    this.uid,
+    this.friendCode = '',
     this.displayName = 'Athlete',
     this.signedInEmail,
     this.heightCm = 178,
@@ -56,14 +58,19 @@ class AthleteProfile {
     this.optionalFocus = 'Chest & Push-Ups',
     this.gear = const ['Bodyweight', 'Pull-Up Bar'],
     this.injuries = const [],
-    this.prs = const {'pushup': 22, 'pullup': 7, 'squat': 45, 'plank': 75},
-    this.baselineMaxes = const {'pushup': 20, 'pullup': 6, 'squat': 40, 'plank': 60},
+    this.prs = const {'pushup': 20, 'pullup': 5, 'squat': 40, 'plank': 60},
+    this.baselineMaxes = const {'pushup': 20, 'pullup': 5, 'squat': 40, 'plank': 60},
     this.proportions = const BodyProportions(),
     this.scanPhotos = const {},
+    this.avatarAppearance = 'clothed', // clothed (default compression shirt + shorts) | shirtless | photo
+    this.scanWithShirt = true,
     this.geminiApiKey = '',
+    this.tripoApiKey = '',
     this.onboardingComplete = false,
   });
 
+  final String? uid;
+  final String friendCode;
   final String displayName;
   final String? signedInEmail;
   final int heightCm;
@@ -83,8 +90,14 @@ class AthleteProfile {
   final Map<String, int> baselineMaxes;
   final BodyProportions proportions;
   final Map<String, String> scanPhotos; // front, left, back, right -> local file path
+  final String avatarAppearance;        // clothed | shirtless | photo
+  final bool scanWithShirt;
   final String geminiApiKey;
+  final String tripoApiKey;
   final bool onboardingComplete;
+
+  bool get hasFrontOrBackPhoto =>
+      (scanPhotos['front']?.isNotEmpty ?? false) || (scanPhotos['back']?.isNotEmpty ?? false);
 
   double get bmi {
     final hM = (heightCm / 100.0).clamp(1.2, 2.4);
@@ -92,8 +105,12 @@ class AthleteProfile {
   }
 
   AthleteProfile copyWith({
+    String? uid,
+    bool clearUid = false,
+    String? friendCode,
     String? displayName,
     String? signedInEmail,
+    bool clearEmail = false,
     int? heightCm,
     double? weightKg,
     int? age,
@@ -111,12 +128,17 @@ class AthleteProfile {
     Map<String, int>? baselineMaxes,
     BodyProportions? proportions,
     Map<String, String>? scanPhotos,
+    String? avatarAppearance,
+    bool? scanWithShirt,
     String? geminiApiKey,
+    String? tripoApiKey,
     bool? onboardingComplete,
   }) =>
       AthleteProfile(
+        uid: clearUid ? null : (uid ?? this.uid),
+        friendCode: friendCode ?? this.friendCode,
         displayName: displayName ?? this.displayName,
-        signedInEmail: signedInEmail ?? this.signedInEmail,
+        signedInEmail: clearEmail ? null : (signedInEmail ?? this.signedInEmail),
         heightCm: heightCm ?? this.heightCm,
         weightKg: weightKg ?? this.weightKg,
         age: age ?? this.age,
@@ -134,11 +156,16 @@ class AthleteProfile {
         baselineMaxes: baselineMaxes ?? this.baselineMaxes,
         proportions: proportions ?? this.proportions,
         scanPhotos: scanPhotos ?? this.scanPhotos,
+        avatarAppearance: avatarAppearance ?? this.avatarAppearance,
+        scanWithShirt: scanWithShirt ?? this.scanWithShirt,
         geminiApiKey: geminiApiKey ?? this.geminiApiKey,
+        tripoApiKey: tripoApiKey ?? this.tripoApiKey,
         onboardingComplete: onboardingComplete ?? this.onboardingComplete,
       );
 
   Map<String, dynamic> toJson() => {
+        'uid': uid,
+        'friendCode': friendCode,
         'displayName': displayName,
         'signedInEmail': signedInEmail,
         'heightCm': heightCm,
@@ -158,11 +185,16 @@ class AthleteProfile {
         'baselineMaxes': baselineMaxes,
         'proportions': proportions.toJson(),
         'scanPhotos': scanPhotos,
+        'avatarAppearance': avatarAppearance,
+        'scanWithShirt': scanWithShirt,
         'geminiApiKey': geminiApiKey,
+        'tripoApiKey': tripoApiKey,
         'onboardingComplete': onboardingComplete,
       };
 
   factory AthleteProfile.fromJson(Map<String, dynamic> j) => AthleteProfile(
+        uid: j['uid'] as String?,
+        friendCode: j['friendCode'] as String? ?? '',
         displayName: j['displayName'] as String? ?? 'Athlete',
         signedInEmail: j['signedInEmail'] as String?,
         heightCm: (j['heightCm'] as num?)?.toInt() ?? 178,
@@ -183,17 +215,20 @@ class AthleteProfile {
             .map((e) => e.toString())
             .toList(),
         prs: (j['prs'] as Map<String, dynamic>? ??
-                {'pushup': 22, 'pullup': 7, 'squat': 45, 'plank': 75})
+                {'pushup': 20, 'pullup': 5, 'squat': 40, 'plank': 60})
             .map((k, v) => MapEntry(k, (v as num).toInt())),
         baselineMaxes: (j['baselineMaxes'] as Map<String, dynamic>? ??
-                {'pushup': 20, 'pullup': 6, 'squat': 40, 'plank': 60})
+                {'pushup': 20, 'pullup': 5, 'squat': 40, 'plank': 60})
             .map((k, v) => MapEntry(k, (v as num).toInt())),
         proportions: j['proportions'] is Map<String, dynamic>
             ? BodyProportions.fromJson(j['proportions'] as Map<String, dynamic>)
             : const BodyProportions(),
         scanPhotos: (j['scanPhotos'] as Map<String, dynamic>? ?? {})
             .map((k, v) => MapEntry(k, v.toString())),
+        avatarAppearance: j['avatarAppearance'] as String? ?? 'clothed',
+        scanWithShirt: j['scanWithShirt'] as bool? ?? true,
         geminiApiKey: j['geminiApiKey'] as String? ?? '',
+        tripoApiKey: j['tripoApiKey'] as String? ?? '',
         onboardingComplete: j['onboardingComplete'] as bool? ?? false,
       );
 }

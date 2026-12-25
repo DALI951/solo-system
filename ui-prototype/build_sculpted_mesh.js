@@ -136,13 +136,12 @@ function evalBodySDF(x, y, z) {
   dTorso = smin(dTorso, groin, 0.032);
   dTorso = smin(dTorso, clavicle, 0.018);
 
-  // === 3. SCULPTED ANATOMICAL TORSO MUSCLES (ORGANIC CURVES — ZERO BOXY RECTANGLES!) ===
-  // 3a. PECTORALIS MAJOR: True organic fan-shaped teardrop muscle — clavicular upper sweep + curved sternocostal belly + smooth axillary tendon into shoulder!
-  const pecUpper = sdTaperCapsule(ax, y, z, 0.036, 0.486, 0.082, 0.168, 0.470, 0.044, 0.034, 0.026);
-  const pecMid   = sdEllipsoid(ax, y, z, 0.088, 0.422, 0.082, 0.084, 0.056, 0.036);
-  const pecLower = sdTaperCapsule(ax, y, z, 0.036, 0.382, 0.088, 0.146, 0.402, 0.056, 0.030, 0.034);
-  const pecTail  = sdTaperCapsule(ax, y, z, 0.128, 0.436, 0.068, 0.200, 0.474, 0.024, 0.034, 0.024);
-  const dChest = smin(smin(smin(pecUpper, pecMid, 0.028), pecLower, 0.026), pecTail, 0.024);
+  // === 3. NATURAL ATHLETIC SCULPTED TORSO (NO SQUARE PLATES, NO BALLOONS!) ===
+  // 3a. PECTORALIS MAJOR: Sleek organic tapered chest contour sweeping smoothly from sternum/clavicle into anterior shoulder
+  const pecFan = sdTaperCapsule(ax, y, z, 0.042, 0.432, 0.088, 0.172, 0.462, 0.036, 0.046, 0.030);
+  const pecClav = sdTaperCapsule(ax, y, z, 0.034, 0.488, 0.078, 0.160, 0.474, 0.038, 0.032, 0.024);
+  const pecSweep = sdEllipsoid(ax, y, z, 0.082, 0.418, 0.076, 0.076, 0.048, 0.032);
+  const dChest = smin(smin(pecFan, pecClav, 0.032), pecSweep, 0.030);
 
   // 3b. RECTUS ABDOMINIS: Organic athletic tapered ab plates (subtle, natural V-taper!)
   const ab1 = sdEllipsoid(ax, y, z, 0.034, 0.298, 0.091, 0.030, 0.028, 0.016);
@@ -174,14 +173,14 @@ function evalBodySDF(x, y, z) {
   const gluteMed = sdEllipsoid(ax, y, z, 0.128, 0.026, -0.038, 0.048, 0.058, 0.052);
   const dGlutes = smin(gluteMax, gluteMed, 0.028);
 
-  // Fuse torso muscles smoothly with crisp anatomical definition
-  dTorso = smin(dTorso, dChest, 0.018);
-  dTorso = smin(dTorso, dAbs, 0.014);
-  dTorso = smin(dTorso, dObliques, 0.020);
-  dTorso = smin(dTorso, dTraps, 0.022);
-  dTorso = smin(dTorso, dLats, 0.024);
-  dTorso = smin(dTorso, dLowerBack, 0.018);
-  dTorso = smin(dTorso, dGlutes, 0.024);
+  // Fuse torso muscles smoothly with natural sleek anatomical transitions
+  dTorso = smin(dTorso, dChest, 0.028);
+  dTorso = smin(dTorso, dAbs, 0.018);
+  dTorso = smin(dTorso, dObliques, 0.024);
+  dTorso = smin(dTorso, dTraps, 0.026);
+  dTorso = smin(dTorso, dLats, 0.026);
+  dTorso = smin(dTorso, dLowerBack, 0.020);
+  dTorso = smin(dTorso, dGlutes, 0.026);
 
   // Subtle anatomical groove carving (sternal cleft, spinal furrow, linea alba)
   const sternalCleft = sdTaperCapsule(ax, y, z, 0.0, 0.525, 0.112, 0.0, 0.355, 0.118, 0.013, 0.013);
@@ -365,12 +364,12 @@ function classifyVertex(x, y, z, nx, ny, nz) {
 
   // Subtle anatomical groove darkening inside chest cleft & ab intersections!
   if (bestId === 1) {
-    // Organic rounded medial sternal cleft + smooth outer-lower pectoral contour taper
-    mask *= smoothstep(0.008, 0.028, ax);
-    const lowerCurve = 0.362 + 0.026 * Math.pow((ax - 0.085) / 0.095, 2.0);
-    mask *= smoothstep(lowerCurve - 0.012, lowerCurve + 0.024, y);
-    const upperCurve = 0.522 - 0.028 * Math.pow(ax / 0.19, 1.5);
-    mask *= smoothstep(upperCurve + 0.012, upperCurve - 0.024, y);
+    // Smooth natural pectoral teardrop/fan fade — zero boxy edges!
+    mask *= smoothstep(0.010, 0.036, ax);
+    const lowerCurve = 0.366 + 0.048 * Math.pow(Math.max(0, (ax - 0.055) / 0.125), 1.8);
+    mask *= smoothstep(lowerCurve - 0.018, lowerCurve + 0.026, y);
+    const upperCurve = 0.514 - 0.034 * Math.pow(ax / 0.18, 1.4);
+    mask *= smoothstep(upperCurve + 0.014, upperCurve - 0.028, y);
   } else if (bestId === 6) {
     mask *= smoothstep(0.004, 0.012, ax); // clean linea alba split
     // Crisp tendinous horizontal intersections across abs

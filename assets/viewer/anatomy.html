@@ -72,6 +72,7 @@
 
       const st = {
         mode: 'targets',
+        clothMode: 'clothed', // clothed (default compression shirt + shorts) | shirtless | photo
         exercise: 'idle',
         slowMo: false,
         mode2D: false,
@@ -153,6 +154,7 @@
           distance: st.exercise === 'pullup' ? 3.2 : (isEx ? 2.85 : 2.72),
           targetY: (st.exercise === 'pushup' || st.exercise === 'plank') ? -0.26 : (st.exercise === 'pullup' ? 0.34 : 0.0),
           mode: st.mode,
+          clothMode: st.clothMode,
           exercise: st.exercise,
           prMode: st.prMode,
           primaryMuscles: st.primary,
@@ -248,6 +250,16 @@
       window.SoloBridge = {
         setState(jsonStr) {
           const patch = typeof jsonStr === 'string' ? JSON.parse(jsonStr) : jsonStr;
+          if (patch.frontPhotoDataUrl) {
+            engine.setPhotoTexture('front', patch.frontPhotoDataUrl, (est) => {
+              notifyFlutter({ type: 'photoProportions', shoulderScale: est.shoulderScale, waistScale: est.waistScale });
+            });
+            delete patch.frontPhotoDataUrl;
+          }
+          if (patch.backPhotoDataUrl) {
+            engine.setPhotoTexture('back', patch.backPhotoDataUrl);
+            delete patch.backPhotoDataUrl;
+          }
           Object.assign(st, patch);
           stage.classList.toggle('rec', st.mode === 'recovery');
           if (patch.exercise && patch.exercise !== 'idle') {

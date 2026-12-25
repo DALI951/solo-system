@@ -1,0 +1,564 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model — Solo System (namespaced with `solo_`)
+// ===============================================================
+//
+// Firebase project `calisthenics-app-77127` is shared with other apps;
+// all Solo System collections are strictly prefixed with `solo_`.
+//
+// 1. Collection: solo_users/{uid}
+//    Document ID: Firebase Auth UID (strictly private — owner read/write only)
+//    Fields (all validated when present; supports nested state or flattened profile):
+//      - uid: string (optional, must equal {uid}, immutable once set)
+//      - friendCode: string (optional, 4..16 chars, [A-Za-z0-9_-])
+//      - schemaVersion: int (optional, 1..100)
+//      - exportedAt: timestamp | ISO string (optional, <= 64 chars)
+//      - createdAt: timestamp | ISO string (optional, immutable once set)
+//      - updatedAt: timestamp | ISO string (optional)
+//      - profile: map (optional, strictly validated AthleteProfile schema)
+//      - currentQuest: map (optional, strictly validated DailyQuest schema)
+//      - recoveryMap: map (optional, 14 muscle keys -> int 0..100)
+//      - prTrial: map (optional, lastPrDateIso/consecutiveEasyLogs/earlyTrialUnlocked)
+//      - streakDays: int (optional, 0..100000)
+//      - totalWorkoutsCompleted: int (optional, 0..1000000)
+//      - challenges: list (optional, <= 100 local/backup entries)
+//      - prAlerts: list (optional, <= 200 local/backup entries)
+//      - backupData: string (<= 200000 chars) | map (<= 30 keys) (optional)
+//      - Flattened AthleteProfile fields (optional):
+//        displayName, signedInEmail, email, heightCm, weightKg, age, sex,
+//        experienceLevel, daysPerWeek, sessionMinutes, sleepQuality,
+//        activityLevel, primaryGoal, optionalFocus, gear, injuries, prs,
+//        baselineMaxes, proportions, scanPhotos, geminiApiKey, onboardingComplete
+//
+// 2. Collection: solo_public_profiles/{uid}
+//    Document ID: Firebase Auth UID (ZERO PII: no weight, height, injuries, email, photos)
+//    Access: read by any authenticated user; create/update/delete by owner only.
+//    Fields (strictly enforced via hasOnly):
+//      - uid: string (required, must equal {uid}, immutable)
+//      - displayName: string (required, 1..50 chars)
+//      - friendCode: string (required, 4..16 chars, [A-Za-z0-9_-])
+//      - prs: map (required, known calisthenics exercise keys -> int >= 0)
+//      - streakDays: int (required, 0..100000)
+//      - friendUids: list (optional, <= 200 items)
+//      - updatedAt: timestamp (required, recent on write)
+//
+// 3. Collection: solo_friend_requests/{reqId}
+//    Document ID: auto-generated or deterministic request ID
+//    Access: read/delete by fromUid or toUid; create by fromUid ('pending');
+//            update ONLY by toUid ('pending' -> 'accepted' | 'declined').
+//    Fields (all required, strictly enforced via hasOnly):
+//      - fromUid: string (required, 1..128 chars, == auth.uid on create, immutable)
+//      - fromName: string (required, 1..50 chars, immutable)
+//      - toUid: string (required, 1..128 chars, != fromUid, immutable)
+//      - toName: string (required, 1..50 chars)
+//      - status: string (required, enum: 'pending' | 'accepted' | 'declined')
+//      - createdAt: timestamp (required, recent on create, immutable)
+//      - updatedAt: timestamp (required, recent on write)
+//
+// 4. Collection: solo_challenges/{challengeId}
+//    Document ID: auto-generated challenge ID
+//    Access: read by any authenticated user; create by authenticated creator
+//            (initially sole participant); update by existing participant (own
+//            score only) OR new joiner (adding only self); delete by createdBy.
+//    Fields (strictly enforced via hasOnly):
+//      - title: string (required, 1..80 chars, immutable)
+//      - exerciseKey: string (required, known exercise key, immutable)
+//      - exerciseLabel: string (required, 1..50 chars, immutable)
+//      - duration: string (required, enum: 'weekly' | 'monthly' | 'yearly', immutable)
+//      - scoringMode: string (required, enum: 'totalVolume' | 'peakPr' | 'mostImproved', immutable)
+//      - inviteCode: string (required, 4..16 chars, [A-Za-z0-9_-], immutable)
+//      - createdBy: string (required, 1..128 chars, == auth.uid on create, immutable)
+//      - daysLeft: int (optional, 0..366, immutable)
+//      - endsAt: timestamp (required, future within 400 days on create, immutable)
+//      - participantUids: list (required, 1..50 unique UIDs)
+//      - participants: map (required, 1..50 entries keyed by uid -> {name, baseline, score, deltaLabel})
+//      - createdAt: timestamp (required, recent on create, immutable)
+//      - updatedAt: timestamp (required, recent on write)
+//
+// 5. Collection: solo_pr_alerts/{alertId}
+//    Document ID: auto-generated alert ID
+//    Access: read by senderUid or UID in targetUids; create by senderUid;
+//            update DENIED (immutable); delete by senderUid only.
+//    Fields (all required, strictly enforced via hasOnly):
+//      - senderUid: string (required, 1..128 chars, == auth.uid on create)
+//      - senderName: string (required, 1..50 chars)
+//      - targetUids: list (required, <= 200 items)
+//      - message: string (required, 1..240 chars)
+//      - isPr: bool (required)
+//      - createdAt: timestamp (required, recent on create)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('uid' in resource.data) ||
+        (('uid' in request.resource.data) &&
+          request.resource.data.uid == resource.data.uid);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isNonEmptyString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalString(mapData, field, minLen, maxLen) {
+      return !(field in mapData) ||
+        (mapData[field] is string &&
+          mapData[field].size() >= minLen &&
+          mapData[field].size() <= maxLen);
+    }
+
+    function isOptionalNullableString(mapData, field, minLen, maxLen) {
+      return !(field in mapData) ||
+        mapData[field] == null ||
+        (mapData[field] is string &&
+          mapData[field].size() >= minLen &&
+          mapData[field].size() <= maxLen);
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() <= 254 &&
+        email.matches('^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$');
+    }
+
+    function isOptionalNullableEmail(mapData, field) {
+      return !(field in mapData) ||
+        mapData[field] == null ||
+        mapData[field] == '' ||
+        isValidEmail(mapData[field]);
+    }
+
+    function isValidCode(code) {
+      return isNonEmptyString(code, 4, 16) &&
+        code.matches('^[A-Za-z0-9_-]{4,16}$');
+    }
+
+    function isValidList(listVal, maxSize) {
+      return listVal is list && listVal.size() <= maxSize;
+    }
+
+    function isRecentTimestamp(val) {
+      return val is timestamp &&
+        val >= request.time - duration.value(5, 'm') &&
+        val <= request.time + duration.value(5, 'm');
+    }
+
+    function isValidTimestampOrIso(val) {
+      return val is timestamp ||
+        (val is string && val.size() >= 10 && val.size() <= 64);
+    }
+
+    function isValidExerciseKey(key) {
+      return key in [
+        'pushup', 'pullup', 'squat', 'plank', 'dip', 'pikePushup',
+        'handstand', 'lSit', 'muscleUp', 'burpee', 'chinup', 'lunges'
+      ];
+    }
+
+    function isValidPrsMap(prs) {
+      return prs is map &&
+        prs.keys().size() <= 12 &&
+        prs.keys().hasOnly([
+          'pushup', 'pullup', 'squat', 'plank', 'dip', 'pikePushup',
+          'handstand', 'lSit', 'muscleUp', 'burpee', 'chinup', 'lunges'
+        ]) &&
+        (!('pushup' in prs) || (prs.pushup is int && prs.pushup >= 0 && prs.pushup <= 10000)) &&
+        (!('pullup' in prs) || (prs.pullup is int && prs.pullup >= 0 && prs.pullup <= 10000)) &&
+        (!('squat' in prs) || (prs.squat is int && prs.squat >= 0 && prs.squat <= 10000)) &&
+        (!('plank' in prs) || (prs.plank is int && prs.plank >= 0 && prs.plank <= 100000)) &&
+        (!('dip' in prs) || (prs.dip is int && prs.dip >= 0 && prs.dip <= 10000)) &&
+        (!('pikePushup' in prs) || (prs.pikePushup is int && prs.pikePushup >= 0 && prs.pikePushup <= 10000)) &&
+        (!('handstand' in prs) || (prs.handstand is int && prs.handstand >= 0 && prs.handstand <= 100000)) &&
+        (!('lSit' in prs) || (prs.lSit is int && prs.lSit >= 0 && prs.lSit <= 100000)) &&
+        (!('muscleUp' in prs) || (prs.muscleUp is int && prs.muscleUp >= 0 && prs.muscleUp <= 10000)) &&
+        (!('burpee' in prs) || (prs.burpee is int && prs.burpee >= 0 && prs.burpee <= 10000)) &&
+        (!('chinup' in prs) || (prs.chinup is int && prs.chinup >= 0 && prs.chinup <= 10000)) &&
+        (!('lunges' in prs) || (prs.lunges is int && prs.lunges >= 0 && prs.lunges <= 10000));
+    }
+
+    function isValidProportionsMap(prop) {
+      return prop is map &&
+        prop.keys().hasOnly(['shoulderScale', 'waistScale', 'limbThickness', 'heightScale']) &&
+        (!('shoulderScale' in prop) || (prop.shoulderScale is number && prop.shoulderScale >= 0.2 && prop.shoulderScale <= 3.0)) &&
+        (!('waistScale' in prop) || (prop.waistScale is number && prop.waistScale >= 0.2 && prop.waistScale <= 3.0)) &&
+        (!('limbThickness' in prop) || (prop.limbThickness is number && prop.limbThickness >= 0.2 && prop.limbThickness <= 3.0)) &&
+        (!('heightScale' in prop) || (prop.heightScale is number && prop.heightScale >= 0.2 && prop.heightScale <= 3.0));
+    }
+
+    function isValidScanPhotosMap(photos) {
+      return photos is map &&
+        photos.keys().hasOnly(['front', 'left', 'back', 'right']) &&
+        isOptionalString(photos, 'front', 0, 512) &&
+        isOptionalString(photos, 'left', 0, 512) &&
+        isOptionalString(photos, 'back', 0, 512) &&
+        isOptionalString(photos, 'right', 0, 512);
+    }
+
+    function isValidRecoveryMap(rec) {
+      return rec is map &&
+        rec.keys().hasOnly([
+          'chest', 'front_delts', 'triceps', 'biceps', 'forearms', 'abs',
+          'obliques', 'traps', 'lats', 'lower_back', 'glutes', 'quads',
+          'hamstrings', 'calves'
+        ]) &&
+        (!('chest' in rec) || (rec.chest is int && rec.chest >= 0 && rec.chest <= 100)) &&
+        (!('front_delts' in rec) || (rec.front_delts is int && rec.front_delts >= 0 && rec.front_delts <= 100)) &&
+        (!('triceps' in rec) || (rec.triceps is int && rec.triceps >= 0 && rec.triceps <= 100)) &&
+        (!('biceps' in rec) || (rec.biceps is int && rec.biceps >= 0 && rec.biceps <= 100)) &&
+        (!('forearms' in rec) || (rec.forearms is int && rec.forearms >= 0 && rec.forearms <= 100)) &&
+        (!('abs' in rec) || (rec.abs is int && rec.abs >= 0 && rec.abs <= 100)) &&
+        (!('obliques' in rec) || (rec.obliques is int && rec.obliques >= 0 && rec.obliques <= 100)) &&
+        (!('traps' in rec) || (rec.traps is int && rec.traps >= 0 && rec.traps <= 100)) &&
+        (!('lats' in rec) || (rec.lats is int && rec.lats >= 0 && rec.lats <= 100)) &&
+        (!('lower_back' in rec) || (rec.lower_back is int && rec.lower_back >= 0 && rec.lower_back <= 100)) &&
+        (!('glutes' in rec) || (rec.glutes is int && rec.glutes >= 0 && rec.glutes <= 100)) &&
+        (!('quads' in rec) || (rec.quads is int && rec.quads >= 0 && rec.quads <= 100)) &&
+        (!('hamstrings' in rec) || (rec.hamstrings is int && rec.hamstrings >= 0 && rec.hamstrings <= 100)) &&
+        (!('calves' in rec) || (rec.calves is int && rec.calves >= 0 && rec.calves <= 100));
+    }
+
+    function isValidDailyQuestMap(q) {
+      return q is map &&
+        q.keys().hasOnly([
+          'dayNumber', 'splitIndex', 'title', 'primaryMuscles',
+          'secondaryMuscles', 'exercises', 'estimatedMinutes', 'aiAdaptationNote'
+        ]) &&
+        (!('dayNumber' in q) || (q.dayNumber is int && q.dayNumber >= 0 && q.dayNumber <= 100000)) &&
+        (!('splitIndex' in q) || (q.splitIndex is int && q.splitIndex >= 0 && q.splitIndex <= 100000)) &&
+        isOptionalString(q, 'title', 1, 120) &&
+        (!('primaryMuscles' in q) || isValidList(q.primaryMuscles, 20)) &&
+        (!('secondaryMuscles' in q) || isValidList(q.secondaryMuscles, 20)) &&
+        (!('exercises' in q) || isValidList(q.exercises, 30)) &&
+        (!('estimatedMinutes' in q) || (q.estimatedMinutes is int && q.estimatedMinutes >= 0 && q.estimatedMinutes <= 600)) &&
+        isOptionalNullableString(q, 'aiAdaptationNote', 0, 1000);
+    }
+
+    function isValidPrTrialMap(t) {
+      return t is map &&
+        t.keys().hasOnly(['lastPrDateIso', 'consecutiveEasyLogs', 'earlyTrialUnlocked']) &&
+        isOptionalString(t, 'lastPrDateIso', 10, 64) &&
+        (!('consecutiveEasyLogs' in t) || (t.consecutiveEasyLogs is int && t.consecutiveEasyLogs >= 0 && t.consecutiveEasyLogs <= 10000)) &&
+        (!('earlyTrialUnlocked' in t) || t.earlyTrialUnlocked is bool);
+    }
+
+    function isValidAthleteProfileFields(m) {
+      return isOptionalString(m, 'displayName', 1, 50) &&
+        isOptionalNullableEmail(m, 'signedInEmail') &&
+        isOptionalNullableEmail(m, 'email') &&
+        (!('heightCm' in m) || (m.heightCm is number && m.heightCm >= 50 && m.heightCm <= 300)) &&
+        (!('weightKg' in m) || (m.weightKg is number && m.weightKg >= 20 && m.weightKg <= 400)) &&
+        (!('age' in m) || (m.age is int && m.age >= 10 && m.age <= 120)) &&
+        isOptionalString(m, 'sex', 1, 30) &&
+        isOptionalString(m, 'experienceLevel', 1, 40) &&
+        (!('daysPerWeek' in m) || (m.daysPerWeek is int && m.daysPerWeek >= 1 && m.daysPerWeek <= 7)) &&
+        (!('sessionMinutes' in m) || (m.sessionMinutes is int && m.sessionMinutes >= 5 && m.sessionMinutes <= 300)) &&
+        isOptionalString(m, 'sleepQuality', 1, 60) &&
+        isOptionalString(m, 'activityLevel', 1, 60) &&
+        isOptionalString(m, 'primaryGoal', 1, 80) &&
+        isOptionalString(m, 'optionalFocus', 0, 80) &&
+        (!('gear' in m) || (isValidList(m.gear, 30) && (m.gear.size() == 0 || isNonEmptyString(m.gear[0], 1, 60)))) &&
+        (!('injuries' in m) || (isValidList(m.injuries, 30) && (m.injuries.size() == 0 || isNonEmptyString(m.injuries[0], 1, 60)))) &&
+        (!('prs' in m) || isValidPrsMap(m.prs)) &&
+        (!('baselineMaxes' in m) || isValidPrsMap(m.baselineMaxes)) &&
+        (!('proportions' in m) || isValidProportionsMap(m.proportions)) &&
+        (!('scanPhotos' in m) || isValidScanPhotosMap(m.scanPhotos)) &&
+        isOptionalString(m, 'geminiApiKey', 0, 256) &&
+        (!('onboardingComplete' in m) || m.onboardingComplete is bool);
+    }
+
+    function isValidAthleteProfileMap(p) {
+      return p is map &&
+        p.keys().hasOnly([
+          'displayName', 'signedInEmail', 'email', 'heightCm', 'weightKg',
+          'age', 'sex', 'experienceLevel', 'daysPerWeek', 'sessionMinutes',
+          'sleepQuality', 'activityLevel', 'primaryGoal', 'optionalFocus',
+          'gear', 'injuries', 'prs', 'baselineMaxes', 'proportions',
+          'scanPhotos', 'geminiApiKey', 'onboardingComplete'
+        ]) &&
+        isValidAthleteProfileFields(p);
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update)
+    // ===============================================================
+
+    function isValidSoloUser(data, uid) {
+      return data.keys().size() > 0 &&
+        data.keys().hasOnly([
+          'uid', 'friendCode', 'schemaVersion', 'exportedAt', 'createdAt',
+          'updatedAt', 'profile', 'currentQuest', 'recoveryMap', 'prTrial',
+          'streakDays', 'totalWorkoutsCompleted', 'challenges', 'prAlerts',
+          'backupData', 'displayName', 'signedInEmail', 'email', 'heightCm',
+          'weightKg', 'age', 'sex', 'experienceLevel', 'daysPerWeek',
+          'sessionMinutes', 'sleepQuality', 'activityLevel', 'primaryGoal',
+          'optionalFocus', 'gear', 'injuries', 'prs', 'baselineMaxes',
+          'proportions', 'scanPhotos', 'geminiApiKey', 'onboardingComplete'
+        ]) &&
+        (!('uid' in data) || (data.uid is string && data.uid == uid)) &&
+        (!('friendCode' in data) || isValidCode(data.friendCode)) &&
+        (!('schemaVersion' in data) || (data.schemaVersion is int && data.schemaVersion >= 1 && data.schemaVersion <= 100)) &&
+        (!('exportedAt' in data) || isValidTimestampOrIso(data.exportedAt)) &&
+        (!('createdAt' in data) || isValidTimestampOrIso(data.createdAt)) &&
+        (!('updatedAt' in data) || isValidTimestampOrIso(data.updatedAt)) &&
+        (!('profile' in data) || isValidAthleteProfileMap(data.profile)) &&
+        (!('currentQuest' in data) || isValidDailyQuestMap(data.currentQuest)) &&
+        (!('recoveryMap' in data) || isValidRecoveryMap(data.recoveryMap)) &&
+        (!('prTrial' in data) || isValidPrTrialMap(data.prTrial)) &&
+        (!('streakDays' in data) || (data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 100000)) &&
+        (!('totalWorkoutsCompleted' in data) || (data.totalWorkoutsCompleted is int && data.totalWorkoutsCompleted >= 0 && data.totalWorkoutsCompleted <= 1000000)) &&
+        (!('challenges' in data) || isValidList(data.challenges, 100)) &&
+        (!('prAlerts' in data) || isValidList(data.prAlerts, 200)) &&
+        (!('backupData' in data) ||
+          ((data.backupData is string && data.backupData.size() <= 200000) ||
+            (data.backupData is map && data.backupData.keys().size() <= 30))) &&
+        isValidAthleteProfileFields(data);
+    }
+
+    function isValidPublicProfile(data, uid) {
+      return data.keys().hasOnly([
+          'uid', 'displayName', 'friendCode', 'prs', 'streakDays', 'friendUids', 'updatedAt'
+        ]) &&
+        data.keys().hasAll([
+          'uid', 'displayName', 'friendCode', 'prs', 'streakDays', 'updatedAt'
+        ]) &&
+        isNonEmptyString(data.uid, 1, 128) &&
+        data.uid == uid &&
+        isNonEmptyString(data.displayName, 1, 50) &&
+        isValidCode(data.friendCode) &&
+        isValidPrsMap(data.prs) &&
+        data.streakDays is int &&
+        data.streakDays >= 0 &&
+        data.streakDays <= 100000 &&
+        (!('friendUids' in data) ||
+          (isValidList(data.friendUids, 200) &&
+            (data.friendUids.size() == 0 || isNonEmptyString(data.friendUids[0], 1, 128)))) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidFriendRequest(data) {
+      return data.keys().hasOnly([
+          'fromUid', 'fromName', 'toUid', 'toName', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasAll([
+          'fromUid', 'fromName', 'toUid', 'toName', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        isNonEmptyString(data.fromUid, 1, 128) &&
+        isNonEmptyString(data.toUid, 1, 128) &&
+        data.fromUid != data.toUid &&
+        isNonEmptyString(data.fromName, 1, 50) &&
+        isNonEmptyString(data.toName, 1, 50) &&
+        data.status in ['pending', 'accepted', 'declined'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidParticipantEntry(entry) {
+      return entry is map &&
+        entry.keys().hasOnly(['name', 'baseline', 'score', 'deltaLabel']) &&
+        entry.keys().hasAll(['name', 'baseline', 'score', 'deltaLabel']) &&
+        isNonEmptyString(entry.name, 1, 50) &&
+        entry.baseline is int &&
+        entry.baseline >= 0 &&
+        entry.baseline <= 100000 &&
+        entry.score is int &&
+        entry.score >= 0 &&
+        entry.score <= 10000000 &&
+        entry.deltaLabel is string &&
+        entry.deltaLabel.size() <= 60;
+    }
+
+    function isValidChallenge(data) {
+      return data.keys().hasOnly([
+          'title', 'exerciseKey', 'exerciseLabel', 'duration', 'scoringMode',
+          'inviteCode', 'createdBy', 'daysLeft', 'endsAt', 'participantUids',
+          'participants', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasAll([
+          'title', 'exerciseKey', 'exerciseLabel', 'duration', 'scoringMode',
+          'inviteCode', 'createdBy', 'endsAt', 'participantUids',
+          'participants', 'createdAt', 'updatedAt'
+        ]) &&
+        isNonEmptyString(data.title, 1, 80) &&
+        isValidExerciseKey(data.exerciseKey) &&
+        isNonEmptyString(data.exerciseLabel, 1, 50) &&
+        data.duration in ['weekly', 'monthly', 'yearly'] &&
+        data.scoringMode in ['totalVolume', 'peakPr', 'mostImproved'] &&
+        isValidCode(data.inviteCode) &&
+        isNonEmptyString(data.createdBy, 1, 128) &&
+        (!('daysLeft' in data) || (data.daysLeft is int && data.daysLeft >= 0 && data.daysLeft <= 366)) &&
+        data.endsAt is timestamp &&
+        data.participantUids is list &&
+        data.participantUids.size() >= 1 &&
+        data.participantUids.size() <= 50 &&
+        data.participants is map &&
+        data.participants.keys().size() >= 1 &&
+        data.participants.keys().size() <= 50 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidChallengeScoreUpdate() {
+      return (request.auth.uid in resource.data.participantUids) &&
+        (request.auth.uid in resource.data.participants) &&
+        (request.auth.uid in request.resource.data.participants) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['participants', 'updatedAt']) &&
+        request.resource.data.participants.diff(resource.data.participants).affectedKeys().hasOnly([request.auth.uid]) &&
+        isValidParticipantEntry(request.resource.data.participants[request.auth.uid]) &&
+        request.resource.data.participants[request.auth.uid].baseline == resource.data.participants[request.auth.uid].baseline &&
+        isRecentTimestamp(request.resource.data.updatedAt);
+    }
+
+    function isValidChallengeJoin() {
+      return !(request.auth.uid in resource.data.participantUids) &&
+        !(request.auth.uid in resource.data.participants) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['participantUids', 'participants', 'updatedAt']) &&
+        request.resource.data.participantUids.size() == resource.data.participantUids.size() + 1 &&
+        request.resource.data.participantUids.size() <= 50 &&
+        request.resource.data.participantUids.hasAll(resource.data.participantUids) &&
+        (request.auth.uid in request.resource.data.participantUids) &&
+        request.resource.data.participantUids.toSet().size() == request.resource.data.participantUids.size() &&
+        request.resource.data.participantUids.toSet().difference(resource.data.participantUids.toSet()) == [request.auth.uid].toSet() &&
+        (request.auth.uid in request.resource.data.participants) &&
+        request.resource.data.participants.diff(resource.data.participants).affectedKeys().hasOnly([request.auth.uid]) &&
+        isValidParticipantEntry(request.resource.data.participants[request.auth.uid]) &&
+        isRecentTimestamp(request.resource.data.updatedAt);
+    }
+
+    function isValidPrAlert(data) {
+      return data.keys().hasOnly([
+          'senderUid', 'senderName', 'targetUids', 'message', 'isPr', 'createdAt'
+        ]) &&
+        data.keys().hasAll([
+          'senderUid', 'senderName', 'targetUids', 'message', 'isPr', 'createdAt'
+        ]) &&
+        isNonEmptyString(data.senderUid, 1, 128) &&
+        isNonEmptyString(data.senderName, 1, 50) &&
+        isValidList(data.targetUids, 200) &&
+        (data.targetUids.size() == 0 || isNonEmptyString(data.targetUids[0], 1, 128)) &&
+        isNonEmptyString(data.message, 1, 240) &&
+        data.isPr is bool &&
+        data.createdAt is timestamp;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // 1. Private athlete profile, biometrics, workout quest & backup state
+    match /solo_users/{uid} {
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid) &&
+        uidUnchanged() &&
+        isValidSoloUser(request.resource.data, uid);
+      allow update: if isOwner(uid) &&
+        uidNotModified() &&
+        (!('createdAt' in resource.data) ||
+          (('createdAt' in request.resource.data) &&
+            request.resource.data.createdAt == resource.data.createdAt)) &&
+        isValidSoloUser(request.resource.data, uid);
+      allow delete: if isOwner(uid);
+    }
+
+    // 2. Minimal friend-visible performance card (strictly NO PII)
+    match /solo_public_profiles/{uid} {
+      allow read: if isAuthenticated();
+      allow create: if isOwner(uid) &&
+        isValidPublicProfile(request.resource.data, uid) &&
+        isRecentTimestamp(request.resource.data.updatedAt);
+      allow update: if isOwner(uid) &&
+        isValidPublicProfile(request.resource.data, uid) &&
+        request.resource.data.uid == resource.data.uid &&
+        isRecentTimestamp(request.resource.data.updatedAt);
+      allow delete: if isOwner(uid);
+    }
+
+    // 3. Friend requests & accepted friendship ledger
+    match /solo_friend_requests/{reqId} {
+      allow read: if isAuthenticated() &&
+        (request.auth.uid == resource.data.fromUid ||
+          request.auth.uid == resource.data.toUid);
+      allow create: if isAuthenticated() &&
+        isValidFriendRequest(request.resource.data) &&
+        request.resource.data.fromUid == request.auth.uid &&
+        request.resource.data.toUid != request.auth.uid &&
+        request.resource.data.status == 'pending' &&
+        isRecentTimestamp(request.resource.data.createdAt) &&
+        isRecentTimestamp(request.resource.data.updatedAt);
+      allow update: if isAuthenticated() &&
+        request.auth.uid == resource.data.toUid &&
+        isValidFriendRequest(request.resource.data) &&
+        resource.data.status == 'pending' &&
+        request.resource.data.status in ['accepted', 'declined'] &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt', 'toName']) &&
+        areImmutableFieldsUnchanged(['fromUid', 'fromName', 'toUid', 'createdAt']) &&
+        isRecentTimestamp(request.resource.data.updatedAt);
+      allow delete: if isAuthenticated() &&
+        (request.auth.uid == resource.data.fromUid ||
+          request.auth.uid == resource.data.toUid);
+    }
+
+    // 4. Shared Weekly / Monthly / Yearly friend challenges
+    match /solo_challenges/{challengeId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() &&
+        isValidChallenge(request.resource.data) &&
+        request.resource.data.createdBy == request.auth.uid &&
+        request.resource.data.participantUids == [request.auth.uid] &&
+        request.resource.data.participants.keys().hasOnly([request.auth.uid]) &&
+        (request.auth.uid in request.resource.data.participants) &&
+        isValidParticipantEntry(request.resource.data.participants[request.auth.uid]) &&
+        request.resource.data.endsAt > request.time &&
+        request.resource.data.endsAt <= request.time + duration.value(400, 'd') &&
+        isRecentTimestamp(request.resource.data.createdAt) &&
+        isRecentTimestamp(request.resource.data.updatedAt);
+      allow update: if isAuthenticated() &&
+        isValidChallenge(request.resource.data) &&
+        (isValidChallengeScoreUpdate() || isValidChallengeJoin());
+      allow delete: if isAuthenticated() &&
+        resource.data.createdBy == request.auth.uid;
+    }
+
+    // 5. Immutable PR breakthrough & leaderboard overtake alerts
+    match /solo_pr_alerts/{alertId} {
+      allow read: if isAuthenticated() &&
+        ((request.auth.uid in resource.data.targetUids) ||
+          request.auth.uid == resource.data.senderUid);
+      allow create: if isAuthenticated() &&
+        isValidPrAlert(request.resource.data) &&
+        request.resource.data.senderUid == request.auth.uid &&
+        isRecentTimestamp(request.resource.data.createdAt);
+      allow update: if false;
+      allow delete: if isAuthenticated() &&
+        resource.data.senderUid == request.auth.uid;
+    }
+
+    // Default deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

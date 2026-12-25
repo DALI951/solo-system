@@ -1,16 +1,12 @@
 /**
- * Solo Leveling Fitness — High-Resolution Sculpted 3D Anatomy & LBS Skinning Engine
- * Renders the continuous 26k-triangle SDF-sculpted anatomical human mesh (`SOLO_SCULPTED_HUMAN`)
- * through a single shared WebGL context (blits crisply to any number of 2D canvases).
+ * Solo Leveling Fitness — High-Resolution Sculpted 3D Anatomy, Athletic Clothing & Multi-View Photo Projection Engine
  *
- * Key Upgrades:
- *  - ZERO detached rounded pods — muscles are sculpted continuously into the physique
- *    and illuminate seamlessly from within using biological directional muscle fibers
- *  - Studio 3-point graphite/obsidian lighting + Solo Leveling holographic rim
- *  - GPU 2-bone Linear Blend Skinning across 11 anatomical joints (Push-Ups, Squats, Pull-Ups, Plank)
- *  - Real-time GPU parametric body morphing (shoulders, waist, muscle mass, height)
- *  - Exact 3D-to-2D screen projection (`projectAnchors`) for Layout 02's dynamic callout leader lines
- *  - Pixel-accurate WebGL color-ID picking for clicking/hovering any of the 14 muscle groups
+ * Appearance Modes (`clothMode`):
+ *  - 0 ('clothed' — DEFAULT): Sleek dark carbon-weave tactical compression shirt & athletic training shorts,
+ *    with luminous Solo Leveling holographic cyan muscle-fibers projecting cleanly through the shirt.
+ *  - 1 ('shirtless'): Shirtless athletic torso + dark training shorts (optional user toggle!).
+ *  - 2 ('photo'): Real multi-view UV texture projection from the user's captured Front & Back 4-side photos
+ *    (showing their actual face, hair, skin & shirt/clothes on the 3D body!) with subtle cyan target overlay!
  */
 
 (function (global) {
@@ -28,16 +24,12 @@
     'lHip', 'lKnee', 'rHip', 'rKnee'
   ];
 
-  // Exact 3D surface anchor coordinates & outward normals on the sculpted mesh
-  // Used by Layout 02 (Floating Callout Radar) to pin SVG leader-lines onto real 3D muscles!
   const MUSCLE_ANCHORS = {
-    // Front targets
-    chest:       { pos: [-0.092,  0.425,  0.116], norm: [-0.20, 0.0,  0.97] },
+    chest:       { pos: [-0.092,  0.425,  0.114], norm: [-0.20, 0.0,  0.97] },
     front_delts: { pos: [ 0.214,  0.478,  0.028], norm: [ 0.72, 0.1,  0.68] },
-    triceps:     { pos: [ 0.266,  0.345,  0.004], norm: [ 0.96, 0.0,  0.26] }, // visible outer lateral head!
+    triceps:     { pos: [ 0.266,  0.345,  0.004], norm: [ 0.96, 0.0,  0.26] },
     abs:         { pos: [-0.034,  0.228,  0.106], norm: [-0.15, 0.0,  0.98] },
     quads:       { pos: [-0.114, -0.235,  0.092], norm: [-0.22, 0.0,  0.97] },
-    // Posterior muscles (note: from back 180°, +X projects to screen-LEFT and -X projects to screen-RIGHT!)
     traps:       { pos: [-0.072,  0.495, -0.106], norm: [-0.25, 0.1, -0.96] },
     lats:        { pos: [ 0.148,  0.355, -0.092], norm: [ 0.55, 0.0, -0.83] },
     glutes:      { pos: [-0.082, -0.032, -0.130], norm: [-0.25, 0.0, -0.96] },
@@ -45,7 +37,6 @@
     calves:      { pos: [-0.112, -0.585, -0.068], norm: [-0.20, 0.0, -0.98] }
   };
 
-  // ---- Fast Mat4 Helpers ----
   function mat4Create() {
     const m = new Float32Array(16);
     m[0] = m[5] = m[10] = m[15] = 1;
@@ -130,7 +121,6 @@
     return out;
   }
 
-  // ---- Simple Floor Scanner Ring & Pullup Bar Props ----
   function buildFloorRing() {
     const pos = [], idx = [];
     const segs = 64;
@@ -166,7 +156,6 @@
     return { positions: new Float32Array(pos), indices: new Uint16Array(idx) };
   }
 
-  // ---- Skeletal Pose Solver -> 11 Skinning Matrices (M_pose * T(-BIND)) ----
   function computeSkinMatrices(bindJoints, exercise, phase) {
     const rot = {};
     BONE_NAMES.forEach((b) => { rot[b] = [0, 0, 0]; });
@@ -196,7 +185,6 @@
         abs: 0.35 + k * 0.35
       };
     } else if (exercise === 'squat') {
-      // Deep below-parallel athletic squat with crisp bottom hold & forward arm counterbalance!
       const raw = 0.5 - 0.5 * Math.cos(phase * 1.9);
       const k = Math.pow(raw, 0.72);
       rootT = [0, -k * 0.45, -k * 0.15];
@@ -254,17 +242,11 @@
     }
 
     const parentOf = {
-      pelvis: null,
-      torso: 'pelvis',
-      head: 'torso',
-      lShoulder: 'torso',
-      lElbow: 'lShoulder',
-      rShoulder: 'torso',
-      rElbow: 'rShoulder',
-      lHip: 'pelvis',
-      lKnee: 'lHip',
-      rHip: 'pelvis',
-      rKnee: 'rHip'
+      pelvis: null, torso: 'pelvis', head: 'torso',
+      lShoulder: 'torso', lElbow: 'lShoulder',
+      rShoulder: 'torso', rElbow: 'rShoulder',
+      lHip: 'pelvis', lKnee: 'lHip',
+      rHip: 'pelvis', rKnee: 'rHip'
     };
 
     const pose = {};
@@ -284,7 +266,6 @@
       }
     }
 
-    // Flatten 11 skinning matrices (pose[b] * T(-bind[b])) into Float32Array(11 * 16)
     const skinFlat = new Float32Array(11 * 16);
     for (let i = 0; i < BONE_NAMES.length; i++) {
       const name = BONE_NAMES[i];
@@ -297,18 +278,20 @@
     return { skinFlat, activeGlowBoost };
   }
 
-  // ---- WebGL Shaders (Sculpted Graphite Ecorché + Flush Internal Muscle Fiber Glow) ----
+  // ---- WebGL Shaders (Athletic Compression Shirt + Shorts + Real User Photo UV Projection + Holographic Muscle Glow) ----
   const VS_SCULPT = `
     attribute vec3 aPos;
     attribute vec3 aNorm;
-    attribute vec4 aMuscle; // x: id (0..14), y: mask (0..1), z: fiberPhase (0..1)
-    attribute vec4 aSkin;   // x: b0, y: b1, z: w0 (0..1)
+    attribute vec4 aMuscle;
+    attribute vec4 aSkin;
 
     uniform mat4 uViewProj;
     uniform mat4 uBones[11];
-    uniform vec4 uMorph;    // x: shoulderScale, y: waistScale, z: limbMass, w: heightScale
+    uniform vec4 uMorph;
 
     varying vec3 vWorldPos;
+    varying vec3 vBindPos;
+    varying vec3 vBindNorm;
     varying vec3 vNormal;
     varying float vMuscleId;
     varying float vMuscleMask;
@@ -329,13 +312,11 @@
     }
 
     void main() {
-      // Smooth continuous parametric body morph in bind space (preserves head proportions!)
       vec3 p = aPos;
       float headMask = 1.0 - smoothstep(0.55, 0.65, p.y);
       float upperBand = smoothstep(0.22, 0.52, p.y) * headMask;
       float waistBand = exp(-pow((p.y - 0.14) / 0.16, 2.0));
-      float limbBand = smoothstep(0.19, 0.28, abs(p.x)) + smoothstep(-0.04, -0.20, p.y);
-      limbBand = clamp(limbBand, 0.0, 1.0);
+      float limbBand = clamp(smoothstep(0.19, 0.28, abs(p.x)) + smoothstep(-0.04, -0.20, p.y), 0.0, 1.0);
 
       float xScale = 1.0
         + (uMorph.x - 1.0) * upperBand
@@ -350,7 +331,6 @@
       p.z *= zScale;
       p.y *= uMorph.w;
 
-      // 2-Bone Linear Blend Skinning
       int b0 = int(aSkin.x + 0.5);
       int b1 = int(aSkin.y + 0.5);
       float w0 = aSkin.z;
@@ -363,6 +343,8 @@
       vec3 wn = (mat3(m0) * aNorm) * w0 + (mat3(m1) * aNorm) * w1;
 
       vWorldPos = wp.xyz;
+      vBindPos = aPos;
+      vBindNorm = normalize(aNorm);
       vNormal = normalize(wn);
       vMuscleId = aMuscle.x;
       vMuscleMask = aMuscle.y;
@@ -374,6 +356,8 @@
   const FS_SCULPT = `
     precision mediump float;
     varying vec3 vWorldPos;
+    varying vec3 vBindPos;
+    varying vec3 vBindNorm;
     varying vec3 vNormal;
     varying float vMuscleId;
     varying float vMuscleMask;
@@ -386,6 +370,12 @@
     uniform vec3 uRimTint;
     uniform vec3 uMuscleColors[15];
     uniform float uMuscleGlow[15];
+    // 0 = clothed (athletic compression shirt + shorts), 1 = shirtless (shorts only), 2 = user photo texture projection
+    uniform float uClothMode;
+    uniform float uHasFrontTex;
+    uniform float uHasBackTex;
+    uniform sampler2D uFrontTex;
+    uniform sampler2D uBackTex;
 
     vec3 getMColor(int id) {
       if (id == 1) return uMuscleColors[1];
@@ -427,7 +417,6 @@
       vec3 N = normalize(vNormal);
       vec3 V = normalize(uCamPos - vWorldPos);
 
-      // Studio 3-point lighting that makes real anatomical sculpting pop sharply!
       vec3 Lkey  = normalize(vec3( 1.2,  1.9,  1.8));
       vec3 Lfill = normalize(vec3(-1.4,  0.4,  0.8));
       vec3 Lback = normalize(vec3(-0.3,  1.2, -1.8));
@@ -435,48 +424,102 @@
       float key  = max(dot(N, Lkey), 0.0);
       float fill = max(dot(N, Lfill), 0.0);
       float back = max(dot(N, Lback), 0.0);
-
       vec3 H = normalize(Lkey + V);
-      float spec = pow(max(dot(N, H), 0.0), 34.0);
-      float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.6);
+      float spec = pow(max(dot(N, H), 0.0), 32.0);
+      float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.5);
 
-      // Sleek matte dark-graphite athletic sculpture base (looks sculptural, NOT black rubber!)
-      vec3 baseAlbedo = vec3(0.085, 0.125, 0.195);
-      vec3 baseLit = baseAlbedo * (0.34 + 0.88 * key + 0.30 * fill + 0.28 * back)
-                   + vec3(0.14, 0.24, 0.38) * spec * 0.55;
+      // Anatomical garment zone masks (in bind space so clothing moves seamlessly with joints!)
+      float bpX = abs(vBindPos.x);
+      float bpY = vBindPos.y;
+      float bpZ = vBindPos.z;
 
-      // Subtle holographic rim along outer silhouette + ultra-fine vertical scanline pulse
+      // Athletic crew-neck compression shirt: torso + upper shoulders + short sleeves to mid-bicep
+      float collarLine = 0.562 - (bpZ > 0.0 ? 0.048 * exp(-pow(bpX / 0.075, 2.0)) : 0.012);
+      float inTorsoTee = step(0.055, bpY) * step(bpY, collarLine) * step(bpX, 0.235);
+      float inSleeve = step(0.325, bpY) * step(bpY, 0.545) * step(0.18, bpX) * step(bpX, 0.30);
+      float isShirt = clamp(inTorsoTee + inSleeve, 0.0, 1.0);
+
+      // Subtle athletic seam piping along shirt hem, sleeve cuffs & collar
+      float collarEdge = exp(-pow((bpY - collarLine) / 0.008, 2.0)) * step(bpX, 0.13);
+      float hemEdge = exp(-pow((bpY - 0.058) / 0.007, 2.0)) * step(bpX, 0.18);
+      float sleeveEdge = exp(-pow((bpY - 0.328) / 0.007, 2.0)) * step(0.19, bpX);
+      float shirtSeam = clamp(collarEdge + hemEdge + sleeveEdge, 0.0, 1.0);
+
+      // Athletic training shorts: waist down to mid-thigh (ALWAYS clothed below waist!)
+      float isShorts = step(-0.235, bpY) * step(bpY, 0.056) * step(bpX, 0.22);
+      float shortsHem = exp(-pow((bpY + 0.232) / 0.007, 2.0)) * step(bpX, 0.21);
+      float waistBand = exp(-pow((bpY - 0.048) / 0.012, 2.0)) * step(bpX, 0.18);
+
+      // Micro-fabric compression weave pattern
+      float weave = 0.94 + 0.06 * sin(bpX * 260.0) * sin(bpY * 260.0);
+
+      // Base surface albedo
+      vec3 skinBase = vec3(0.095, 0.135, 0.205);
+      vec3 shirtBase = vec3(0.045, 0.070, 0.120) * weave;
+      vec3 shortsBase = vec3(0.036, 0.056, 0.098) * weave;
+
+      vec3 surfaceCol = skinBase;
+      if (isShorts > 0.5) {
+        surfaceCol = shortsBase;
+      }
+      if (uClothMode < 0.5 && isShirt > 0.5) {
+        surfaceCol = shirtBase;
+      }
+
+      // Compute lit base surface
+      float lighting = 0.36 + 0.85 * key + 0.28 * fill + 0.26 * back;
+      vec3 baseLit = surfaceCol * lighting + vec3(0.14, 0.24, 0.38) * spec * (isShirt > 0.5 && uClothMode < 0.5 ? 0.22 : 0.48);
+
+      // Subtle tactical Solo Leveling cyan seam trims on compression shirt & shorts
+      if (uClothMode < 0.5) {
+        baseLit += vec3(0.0, 0.72, 0.95) * shirtSeam * 0.28;
+      }
+      baseLit += vec3(0.0, 0.65, 0.90) * (shortsHem * 0.22 + waistBand * 0.26);
+
+      // Mode 2: REAL USER PHOTO PROJECTION (Projects captured Front & Back photos onto the 3D body!)
+      if (uClothMode > 1.5 && (uHasFrontTex > 0.5 || uHasBackTex > 0.5)) {
+        // Orthographic body-space UV mapping centered on human proportions (-0.36..+0.36, -0.90..+0.90)
+        vec2 uvF = vec2(0.5 + vBindPos.x / 0.74, 0.5 - vBindPos.y / 1.82);
+        vec2 uvB = vec2(0.5 - vBindPos.x / 0.74, 0.5 - vBindPos.y / 1.82);
+        uvF = clamp(uvF, 0.02, 0.98);
+        uvB = clamp(uvB, 0.02, 0.98);
+
+        vec3 frontSample = uHasFrontTex > 0.5 ? texture2D(uFrontTex, uvF).rgb : baseLit;
+        vec3 backSample  = uHasBackTex > 0.5 ? texture2D(uBackTex, uvB).rgb : frontSample;
+        float frontWeight = smoothstep(-0.22, 0.22, vBindNorm.z);
+        vec3 photoRgb = mix(backSample, frontSample, frontWeight);
+        // Relight subtly with 3D shading so the photo wraps organically around the sculpted 3D volume
+        baseLit = photoRgb * (0.68 + 0.44 * key + 0.16 * fill);
+      }
+
+      // Holographic rim & target muscle illumination
       float scanWave = smoothstep(0.95, 1.0, sin(vWorldPos.y * 4.2 - uTime * 1.9));
-      vec3 holoRim = uRimTint * (fresnel * 0.62 + scanWave * 0.08);
+      vec3 holoRim = uRimTint * (fresnel * 0.52 + scanWave * 0.07);
 
       int mid = int(vMuscleId + 0.5);
       float glow = getMGlow(mid);
       vec3 mCol = getMColor(mid);
 
-      // Clean anatomical muscle illumination flush INTO the sculpted surface!
-      // Sharp directional muscle fibers + deeper tone near tendon/groove borders
-      float fibers = 0.82 + 0.18 * sin(vFiber * 7.0);
-      float microGrain = 0.94 + 0.06 * sin(vWorldPos.y * 150.0);
-      float activeMask = smoothstep(0.18, 0.72, vMuscleMask);
-
-      // Highlighted muscles keep full 3D sculptural shading (never flat solid stickers!)
+      float fibers = 0.80 + 0.20 * sin(vFiber * 7.5);
+      float activeMask = smoothstep(0.20, 0.74, vMuscleMask);
       float pulse = glow > 0.75 ? (0.90 + 0.12 * sin(uTime * 3.2 - vWorldPos.y * 6.0)) : 1.0;
-      vec3 muscleShaded = mCol * (0.28 + 0.82 * key + 0.26 * fill + 0.22 * back) * fibers * pulse
-                        + mCol * fresnel * 0.55 * glow
-                        + vec3(0.75, 0.96, 1.0) * spec * 0.38 * glow;
 
-      float blend = clamp(activeMask * glow, 0.0, 0.92);
-      vec3 col = mix(baseLit, muscleShaded, blend) + holoRim * microGrain;
+      // In Clothed or Photo mode, muscle highlights project as crisp translucent holographic X-ray fibers OVER clothing!
+      float blendFactor = (uClothMode > 1.5) ? 0.58 : ((uClothMode < 0.5 && isShirt > 0.5) ? 0.74 : 0.88);
+      vec3 muscleShaded = mCol * (0.26 + 0.82 * key + 0.24 * fill + 0.22 * back) * fibers * pulse
+                        + mCol * fresnel * 0.52 * glow
+                        + vec3(0.72, 0.95, 1.0) * spec * 0.34 * glow;
 
-      // Subtle anatomical border line between illuminated muscle and surrounding dark physique
-      float borderGlow = smoothstep(0.14, 0.28, vMuscleMask) * (1.0 - smoothstep(0.32, 0.55, vMuscleMask));
-      col += mCol * borderGlow * glow * 0.22;
+      vec3 col = mix(baseLit, muscleShaded, clamp(activeMask * glow * blendFactor, 0.0, 0.90)) + holoRim;
 
-      // Hover or Selected highlight
+      // Crisp thin holographic contour edge around targeted muscles
+      float borderGlow = smoothstep(0.16, 0.28, vMuscleMask) * (1.0 - smoothstep(0.34, 0.55, vMuscleMask));
+      col += mCol * borderGlow * glow * 0.26;
+
       bool isFocus = (uHoveredId > 0.5 && abs(vMuscleId - uHoveredId) < 0.4) ||
                      (uSelectedId > 0.5 && abs(vMuscleId - uSelectedId) < 0.4);
       if (isFocus && activeMask > 0.2) {
-        col += vec3(0.45, 0.92, 1.0) * (0.24 + fresnel * 0.55) * activeMask;
+        col += vec3(0.45, 0.92, 1.0) * (0.24 + fresnel * 0.50) * activeMask;
       }
 
       gl_FragColor = vec4(col, 1.0);
@@ -513,11 +556,10 @@
     void main() {
       float ang = atan(vWp.z, vWp.x);
       float dash = smoothstep(-0.15, 0.30, sin(ang * 16.0 + uTime * 0.9));
-      gl_FragColor = vec4(uColor * (0.35 + 0.65 * dash), 0.52);
+      gl_FragColor = vec4(uColor * (0.35 + 0.65 * dash), 0.50);
     }
   `;
 
-  // ---- Shared WebGL Engine ----
   class SharedAnatomyEngine {
     constructor() {
       this.canvas = document.createElement('canvas');
@@ -541,6 +583,114 @@
       this._uploadSculptedHuman();
       this.ringGpu = this._uploadProp(buildFloorRing());
       this.barGpu = this._uploadProp(buildPullupBar());
+
+      // Placeholder 1x1 dark textures for Front & Back photo UV slots
+      this.frontTex = this._makeEmptyTex();
+      this.backTex = this._makeEmptyTex();
+      this.hasFrontTex = false;
+      this.hasBackTex = false;
+      this._loadedFrontUrl = '';
+      this._loadedBackUrl = '';
+    }
+
+    _makeEmptyTex() {
+      const gl = this.gl;
+      const t = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([16, 26, 44, 255]));
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      return t;
+    }
+
+    /**
+     * Loads real Front / Back user photos into WebGL textures AND runs real pixel
+     * silhouette analysis to estimate shoulder/waist proportions!
+     */
+    setPhotoTexture(side, dataUrl, onAnalyzed) {
+      if (!this.supported || !dataUrl) return;
+      if (side === 'front' && dataUrl === this._loadedFrontUrl) return;
+      if (side === 'back' && dataUrl === this._loadedBackUrl) return;
+
+      const img = new Image();
+      img.onload = () => {
+        // Draw into a clean power-of-two 512x512 canvas centered on detected person silhouette
+        const off = document.createElement('canvas');
+        off.width = 512;
+        off.height = 512;
+        const ctx = off.getContext('2d');
+        ctx.fillStyle = '#0a1220';
+        ctx.fillRect(0, 0, 512, 512);
+
+        // Aspect-fit person photo cleanly vertically
+        const scale = Math.min(512 / img.width, 512 / img.height);
+        const dw = img.width * scale;
+        const dh = img.height * scale;
+        ctx.drawImage(img, (512 - dw) * 0.5, (512 - dh) * 0.5, dw, dh);
+
+        // Upload to GPU texture
+        const gl = this.gl;
+        const targetTex = side === 'back' ? this.backTex : this.frontTex;
+        gl.bindTexture(gl.TEXTURE_2D, targetTex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, off);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+        if (side === 'back') {
+          this.hasBackTex = true;
+          this._loadedBackUrl = dataUrl;
+        } else {
+          this.hasFrontTex = true;
+          this._loadedFrontUrl = dataUrl;
+          // Real silhouette width extraction (compares foreground vs corner background color)
+          if (onAnalyzed) {
+            const est = this._extractProportionsFromCanvas(ctx, 512, 512);
+            onAnalyzed(est);
+          }
+        }
+      };
+      img.src = dataUrl;
+    }
+
+    _extractProportionsFromCanvas(ctx, w, h) {
+      try {
+        const data = ctx.getImageData(0, 0, w, h).data;
+        // Sample background color from top corners
+        const px = (x, y) => {
+          const i = (y * w + x) * 4;
+          return [data[i], data[i + 1], data[i + 2]];
+        };
+        const bgL = px(12, 12), bgR = px(w - 13, 12);
+        const bg = [(bgL[0] + bgR[0]) * 0.5, (bgL[1] + bgR[1]) * 0.5, (bgL[2] + bgR[2]) * 0.5];
+
+        function rowWidthRatio(yFrac) {
+          const y = Math.floor(h * yFrac);
+          let left = w, right = 0;
+          for (let x = 20; x < w - 20; x += 2) {
+            const c = px(x, y);
+            const diff = Math.abs(c[0] - bg[0]) + Math.abs(c[1] - bg[1]) + Math.abs(c[2] - bg[2]);
+            if (diff > 52) {
+              if (x < left) left = x;
+              if (x > right) right = x;
+            }
+          }
+          return right > left ? (right - left) / w : 0.35;
+        }
+
+        const shW = rowWidthRatio(0.26);
+        const waistW = rowWidthRatio(0.45);
+        const ratio = waistW > 0.05 ? shW / waistW : 1.25;
+        // Convert measured silhouette ratio into safe realistic anatomical morph targets
+        const shoulderScale = Math.max(0.90, Math.min(1.18, 0.88 + shW * 0.45));
+        const waistScale = Math.max(0.86, Math.min(1.18, 1.15 - (ratio - 1.0) * 0.32));
+        return { shoulderScale, waistScale };
+      } catch (_) {
+        return { shoulderScale: 1.02, waistScale: 0.98 };
+      }
     }
 
     _compile(type, src) {
@@ -560,9 +710,6 @@
       gl.attachShader(prog, this._compile(gl.VERTEX_SHADER, vsSrc));
       gl.attachShader(prog, this._compile(gl.FRAGMENT_SHADER, fsSrc));
       gl.linkProgram(prog);
-      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-        console.error('WebGL Link error:', gl.getProgramInfoLog(prog));
-      }
       return {
         prog,
         aPos: gl.getAttribLocation(prog, 'aPos'),
@@ -580,6 +727,11 @@
         uRimTint: gl.getUniformLocation(prog, 'uRimTint'),
         uMuscleColors: gl.getUniformLocation(prog, 'uMuscleColors[0]'),
         uMuscleGlow: gl.getUniformLocation(prog, 'uMuscleGlow[0]'),
+        uClothMode: gl.getUniformLocation(prog, 'uClothMode'),
+        uHasFrontTex: gl.getUniformLocation(prog, 'uHasFrontTex'),
+        uHasBackTex: gl.getUniformLocation(prog, 'uHasBackTex'),
+        uFrontTex: gl.getUniformLocation(prog, 'uFrontTex'),
+        uBackTex: gl.getUniformLocation(prog, 'uBackTex'),
         uColor: gl.getUniformLocation(prog, 'uColor')
       };
     }
@@ -599,7 +751,7 @@
       const musRaw = decodeB64Bytes(md.muscleB64);
       const musF32 = new Float32Array(musRaw.length);
       for (let i = 0; i < musRaw.length; i += 4) {
-        musF32[i]     = musRaw[i];
+        musF32[i] = musRaw[i];
         musF32[i + 1] = musRaw[i + 1] / 255.0;
         musF32[i + 2] = musRaw[i + 2] / 255.0;
         musF32[i + 3] = 1.0;
@@ -608,14 +760,13 @@
       const skRaw = decodeB64Bytes(md.skinB64);
       const skF32 = new Float32Array(skRaw.length);
       for (let i = 0; i < skRaw.length; i += 4) {
-        skF32[i]     = skRaw[i];
+        skF32[i] = skRaw[i];
         skF32[i + 1] = skRaw[i + 1];
         skF32[i + 2] = skRaw[i + 2] / 255.0;
         skF32[i + 3] = 0.0;
       }
 
       const idxU16 = new Uint16Array(decodeB64Bytes(md.idxB64).buffer);
-
       const mkVbo = (arr) => {
         const b = gl.createBuffer();
         gl.bindBuffer(gl.ARRAY_BUFFER, b);
@@ -683,27 +834,13 @@
           }
         } else if (mode === 'recovery') {
           const rec = (opts.recoveryMap && opts.recoveryMap[m] != null) ? opts.recoveryMap[m] : 95;
-          if (rec < 55) {
-            col = [0.98, 0.22, 0.38]; // Crimson fatigued
-            g = 0.90;
-          } else if (rec < 85) {
-            col = [0.98, 0.64, 0.10]; // Amber recovering
-            g = 0.62;
-          } else {
-            col = [0.06, 0.78, 0.60]; // Emerald ready
-            g = 0.36;
-          }
+          if (rec < 55) { col = [0.98, 0.22, 0.38]; g = 0.90; }
+          else if (rec < 85) { col = [0.98, 0.64, 0.10]; g = 0.62; }
+          else { col = [0.06, 0.78, 0.60]; g = 0.36; }
         } else {
-          if (completed.includes(m)) {
-            col = [0.66, 0.34, 1.0]; // Cleared Violet
-            g = 0.92;
-          } else if (primary.includes(m)) {
-            col = [0.0, 0.88, 1.0]; // Primary System Cyan
-            g = 0.92;
-          } else if (secondary.includes(m)) {
-            col = [0.20, 0.50, 1.0]; // Secondary Cobalt
-            g = 0.48;
-          }
+          if (completed.includes(m)) { col = [0.66, 0.34, 1.0]; g = 0.92; }
+          else if (primary.includes(m)) { col = [0.0, 0.88, 1.0]; g = 0.92; }
+          else if (secondary.includes(m)) { col = [0.20, 0.50, 1.0]; g = 0.48; }
         }
 
         colors[id * 3] = col[0];
@@ -764,13 +901,11 @@
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
-      // 1. Floor Scanner Ring
       if (opts.showRing !== false) {
         const ringY = (exercise === 'pushup' || exercise === 'plank') ? -0.58 : -0.90 * (morph.heightScale || 1.0);
-        const ringMat = mat4FromTRS(0, ringY, 0, 0, 0, 0);
         gl.useProgram(this.progProp.prog);
         gl.uniformMatrix4fv(this.progProp.uViewProj, false, viewProj);
-        gl.uniformMatrix4fv(this.progProp.uModel, false, ringMat);
+        gl.uniformMatrix4fv(this.progProp.uModel, false, mat4FromTRS(0, ringY, 0, 0, 0, 0));
         gl.uniform3fv(this.progProp.uColor, opts.mode === 'recovery' ? [0.95, 0.42, 0.30] : [0.0, 0.85, 1.0]);
         gl.uniform1f(this.progProp.uTime, time);
         gl.bindBuffer(gl.ARRAY_BUFFER, this.ringGpu.vbo);
@@ -780,7 +915,6 @@
         gl.drawElements(gl.TRIANGLES, this.ringGpu.count, gl.UNSIGNED_SHORT, 0);
       }
 
-      // 2. Pullup Bar Prop
       if (exercise === 'pullup') {
         gl.useProgram(this.progProp.prog);
         gl.uniformMatrix4fv(this.progProp.uViewProj, false, viewProj);
@@ -794,7 +928,6 @@
         gl.drawElements(gl.TRIANGLES, this.barGpu.count, gl.UNSIGNED_SHORT, 0);
       }
 
-      // 3. Single-Draw High-Resolution Continuous Sculpted Anatomical Human!
       const p = this.progSculpt;
       gl.useProgram(p.prog);
       gl.uniformMatrix4fv(p.uViewProj, false, viewProj);
@@ -808,18 +941,28 @@
       gl.uniform3fv(p.uMuscleColors, colors);
       gl.uniform1fv(p.uMuscleGlow, glows);
 
+      // Cloth Mode: 0 = Clothed Compression Shirt + Shorts (Default), 1 = Shirtless + Shorts, 2 = My Photo Texture 3D
+      const cm = opts.clothMode === 'photo' ? 2.0 : (opts.clothMode === 'shirtless' ? 1.0 : 0.0);
+      gl.uniform1f(p.uClothMode, cm);
+      gl.uniform1f(p.uHasFrontTex, this.hasFrontTex ? 1.0 : 0.0);
+      gl.uniform1f(p.uHasBackTex, this.hasBackTex ? 1.0 : 0.0);
+
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, this.frontTex);
+      gl.uniform1i(p.uFrontTex, 0);
+
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, this.backTex);
+      gl.uniform1i(p.uBackTex, 1);
+
       this._bindSculptAttribs(p);
       gl.drawElements(gl.TRIANGLES, this.humanGpu.count, gl.UNSIGNED_SHORT, 0);
 
-      // Blit onto target 2D canvas
       const ctx = targetCanvas.getContext('2d');
       ctx.clearRect(0, 0, targetCanvas.width, targetCanvas.height);
       ctx.drawImage(this.canvas, 0, 0, targetCanvas.width, targetCanvas.height);
     }
 
-    /**
-     * Exact GPU Color-ID Picking for clicking or hovering any muscle
-     */
     pickMuscle(targetCanvas, clientX, clientY, opts) {
       if (!this.supported || !targetCanvas) return null;
       const rect = targetCanvas.getBoundingClientRect();
@@ -861,10 +1004,6 @@
       return id >= 1 && id <= MUSCLE_LIST.length ? MUSCLE_LIST[id - 1] : null;
     }
 
-    /**
-     * Projects real 3D muscle anchor positions to normalized [0..1] screen coords
-     * so Layout 02's SVG callout lines stay physically pinned to the 3D sculpted muscles!
-     */
     projectAnchors(aspect, opts, keys) {
       const { camPos, viewProj } = this._getCamera(aspect, opts);
       const morph = opts.morph || { shoulderScale: 1.0, waistScale: 1.0, limbThickness: 1.0, heightScale: 1.0 };
@@ -882,18 +1021,16 @@
         const sx = (cx / cw) * 0.5 + 0.5;
         const sy = 0.5 - (cy / cw) * 0.5;
 
-        // Check if this muscle faces the camera
         const vx = camPos[0] - px, vy = camPos[1] - py, vz = camPos[2] - pz;
         const vLen = Math.hypot(vx, vy, vz) || 1;
         const facing = (a.norm[0] * vx + a.norm[1] * vy + a.norm[2] * vz) / vLen;
 
-        out[key] = { sx, sy, facing, side: a.side };
+        out[key] = { sx, sy, facing };
       }
       return out;
     }
   }
 
-  // ---- Crisp Lightweight 2D Schematic Exercise Demo Fallback ----
   function render2DSchematic(canvas, exercise, phase) {
     const ctx = canvas.getContext('2d');
     const w = canvas.width, h = canvas.height;
@@ -904,66 +1041,36 @@
     for (let x = 0; x < w; x += 28) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
     for (let y = 0; y < h; y += 28) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
 
-    const cx = w * 0.5;
-    const floorY = h * 0.78;
+    const cx = w * 0.5, floorY = h * 0.78;
     const k = 0.5 - 0.5 * Math.cos(phase * 2.2);
-
     ctx.strokeStyle = 'rgba(0, 229, 255, 0.35)';
     ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(w * 0.14, floorY); ctx.lineTo(w * 0.86, floorY); ctx.stroke();
 
     function drawSegment(p1, p2, active, width) {
-      ctx.save();
-      ctx.lineCap = 'round';
-      if (active) {
-        ctx.shadowColor = '#00E5FF';
-        ctx.shadowBlur = 16;
-        ctx.strokeStyle = '#00E5FF';
-      } else {
-        ctx.strokeStyle = 'rgba(148, 195, 235, 0.50)';
-      }
+      ctx.save(); ctx.lineCap = 'round';
+      if (active) { ctx.shadowColor = '#00E5FF'; ctx.shadowBlur = 16; ctx.strokeStyle = '#00E5FF'; }
+      else { ctx.strokeStyle = 'rgba(148, 195, 235, 0.50)'; }
       ctx.lineWidth = width || 9;
       ctx.beginPath(); ctx.moveTo(p1[0], p1[1]); ctx.lineTo(p2[0], p2[1]); ctx.stroke();
       ctx.restore();
     }
-
     function drawJoint(p, active) {
-      ctx.save();
-      ctx.fillStyle = active ? '#7CF7FF' : '#0B162B';
-      ctx.strokeStyle = '#00E5FF';
-      ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(p[0], p[1], active ? 5.5 : 4.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.restore();
+      ctx.save(); ctx.fillStyle = active ? '#7CF7FF' : '#0B162B'; ctx.strokeStyle = '#00E5FF'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(p[0], p[1], active ? 5.5 : 4.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore();
     }
 
-    let phaseLabel = k < 0.15 ? 'TOP LOCKOUT' : k > 0.85 ? 'PEAK TENSION' : (Math.sin(phase * 2.2) > 0 ? 'ECCENTRIC (LOWER)' : 'CONCENTRIC (DRIVE)');
-
+    let phaseLabel = k < 0.15 ? 'TOP LOCKOUT' : k > 0.85 ? 'PEAK TENSION' : (Math.sin(phase * 2.2) > 0 ? 'ECCENTRIC' : 'CONCENTRIC');
     if (exercise === 'pushup') {
       const drop = k * 54;
-      const foot = [cx - 115, floorY - 4];
-      const hip = [cx - 20, floorY - 62 + drop * 0.65];
-      const sh = [cx + 76, floorY - 94 + drop];
-      const head = [cx + 114, floorY - 102 + drop];
-      const hand = [cx + 80, floorY - 4];
-      const elbow = [cx + 58 - k * 14, floorY - 48 + drop * 0.55];
-      drawSegment(foot, hip, false, 10);
-      drawSegment(hip, sh, true, 14);
-      drawSegment(sh, elbow, true, 10);
-      drawSegment(elbow, hand, true, 8);
+      const foot = [cx - 115, floorY - 4], hip = [cx - 20, floorY - 62 + drop * 0.65], sh = [cx + 76, floorY - 94 + drop], head = [cx + 114, floorY - 102 + drop], hand = [cx + 80, floorY - 4], elbow = [cx + 58 - k * 14, floorY - 48 + drop * 0.55];
+      drawSegment(foot, hip, false, 10); drawSegment(hip, sh, true, 14); drawSegment(sh, elbow, true, 10); drawSegment(elbow, hand, true, 8);
       ctx.strokeStyle = '#00E5FF'; ctx.lineWidth = 2.5; ctx.fillStyle = 'rgba(0,229,255,0.12)';
       ctx.beginPath(); ctx.arc(head[0], head[1], 16, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       [foot, hip, sh, elbow, hand].forEach((p, i) => drawJoint(p, i >= 2));
     } else if (exercise === 'squat') {
-      const foot = [cx + 4, floorY - 4];
-      const knee = [cx + 22 + k * 28, floorY - 78 + k * 8];
-      const hip = [cx - 12 - k * 54, floorY - 148 + k * 66];
-      const sh = [cx - 4 - k * 18, floorY - 238 + k * 76];
-      const head = [cx + 2 - k * 12, floorY - 266 + k * 76];
-      const hand = [cx + 26 + k * 72, floorY - 165 + k * 20];
-      drawSegment(foot, knee, true, 10);
-      drawSegment(knee, hip, true, 14);
-      drawSegment(hip, sh, true, 14);
-      drawSegment(sh, hand, false, 8);
+      const foot = [cx + 4, floorY - 4], knee = [cx + 22 + k * 28, floorY - 78 + k * 8], hip = [cx - 12 - k * 54, floorY - 148 + k * 66], sh = [cx - 4 - k * 18, floorY - 238 + k * 76], head = [cx + 2 - k * 12, floorY - 266 + k * 76], hand = [cx + 26 + k * 72, floorY - 165 + k * 20];
+      drawSegment(foot, knee, true, 10); drawSegment(knee, hip, true, 14); drawSegment(hip, sh, true, 14); drawSegment(sh, hand, false, 8);
       ctx.strokeStyle = '#00E5FF'; ctx.lineWidth = 2.5; ctx.fillStyle = 'rgba(0,229,255,0.12)';
       ctx.beginPath(); ctx.arc(head[0], head[1], 16, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       [foot, knee, hip, sh, hand].forEach((p, i) => drawJoint(p, i <= 2));
@@ -971,43 +1078,22 @@
       const barY = h * 0.22;
       ctx.strokeStyle = '#00E5FF'; ctx.lineWidth = 4;
       ctx.beginPath(); ctx.moveTo(cx - 88, barY); ctx.lineTo(cx + 88, barY); ctx.stroke();
-      const rise = k * 78;
-      const shY = barY + 112 - rise;
-      const lHand = [cx - 50, barY], rHand = [cx + 50, barY];
-      const lSh = [cx - 32, shY], rSh = [cx + 32, shY];
-      const lEl = [cx - 46 - k * 24, (barY + shY) * 0.5 + k * 20];
-      const rEl = [cx + 46 + k * 24, (barY + shY) * 0.5 + k * 20];
-      const hip = [cx, shY + 86];
-      const footL = [cx - 14, shY + 172], footR = [cx + 14, shY + 172];
-      drawSegment(lHand, lEl, true, 8); drawSegment(lEl, lSh, true, 10);
-      drawSegment(rHand, rEl, true, 8); drawSegment(rEl, rSh, true, 10);
-      drawSegment(lSh, rSh, true, 12);
-      drawSegment([cx, shY], hip, true, 16);
-      drawSegment(hip, footL, false, 9); drawSegment(hip, footR, false, 9);
+      const rise = k * 78, shY = barY + 112 - rise;
+      const lHand = [cx - 50, barY], rHand = [cx + 50, barY], lSh = [cx - 32, shY], rSh = [cx + 32, shY], lEl = [cx - 46 - k * 24, (barY + shY) * 0.5 + k * 20], rEl = [cx + 46 + k * 24, (barY + shY) * 0.5 + k * 20], hip = [cx, shY + 86], footL = [cx - 14, shY + 172], footR = [cx + 14, shY + 172];
+      drawSegment(lHand, lEl, true, 8); drawSegment(lEl, lSh, true, 10); drawSegment(rHand, rEl, true, 8); drawSegment(rEl, rSh, true, 10); drawSegment(lSh, rSh, true, 12); drawSegment([cx, shY], hip, true, 16); drawSegment(hip, footL, false, 9); drawSegment(hip, footR, false, 9);
       ctx.strokeStyle = '#00E5FF'; ctx.lineWidth = 2.5; ctx.fillStyle = 'rgba(0,229,255,0.12)';
       ctx.beginPath(); ctx.arc(cx, shY - 26, 15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       [lHand, rHand, lEl, rEl, lSh, rSh].forEach((p) => drawJoint(p, true));
     } else {
       phaseLabel = 'ISOMETRIC CORE LOCK';
-      const foot = [cx - 118, floorY - 4];
-      const hip = [cx - 12, floorY - 46];
-      const sh = [cx + 76, floorY - 56];
-      const elbow = [cx + 74, floorY - 6];
-      const hand = [cx + 114, floorY - 6];
-      const head = [cx + 112, floorY - 60];
-      drawSegment(foot, hip, true, 10);
-      drawSegment(hip, sh, true, 14);
-      drawSegment(sh, elbow, true, 9);
-      drawSegment(elbow, hand, false, 8);
+      const foot = [cx - 118, floorY - 4], hip = [cx - 12, floorY - 46], sh = [cx + 76, floorY - 56], elbow = [cx + 74, floorY - 6], hand = [cx + 114, floorY - 6], head = [cx + 112, floorY - 60];
+      drawSegment(foot, hip, true, 10); drawSegment(hip, sh, true, 14); drawSegment(sh, elbow, true, 9); drawSegment(elbow, hand, false, 8);
       ctx.strokeStyle = '#00E5FF'; ctx.lineWidth = 2.5; ctx.fillStyle = 'rgba(0,229,255,0.12)';
       ctx.beginPath(); ctx.arc(head[0], head[1], 15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       [foot, hip, sh, elbow].forEach((p) => drawJoint(p, true));
     }
-
-    ctx.fillStyle = 'rgba(0, 229, 255, 0.9)';
-    ctx.font = '600 12px "Rajdhani", "Segoe UI", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(`2D SCHEMATIC MODE  •  ${phaseLabel}`, cx, h * 0.90);
+    ctx.fillStyle = 'rgba(0, 229, 255, 0.9)'; ctx.font = '600 12px "Segoe UI", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(`2D SCHEMATIC  •  ${phaseLabel}`, cx, h * 0.90);
   }
 
   global.SoloAnatomy = {

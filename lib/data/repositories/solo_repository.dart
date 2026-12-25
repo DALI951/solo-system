@@ -1,10 +1,13 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/foundation.dart';
 import '../../domain/models/athlete_profile.dart';
 import '../../domain/models/challenge.dart';
 import '../../domain/models/workout_plan.dart';
 import '../services/ai_coach_service.dart';
 import '../services/app_updater_service.dart';
+import '../services/firebase_sync_service.dart';
 import '../services/program_engine.dart';
 import '../services/storage_service.dart';
 
@@ -12,10 +15,12 @@ class SoloRepository extends ChangeNotifier {
   SoloRepository({
     required this.storage,
     required this.updater,
+    required this.firebase,
   });
 
   final StorageService storage;
   final AppUpdaterService updater;
+  final FirebaseSyncService firebase;
 
   AthleteProfile profile = const AthleteProfile();
   late DailyQuest currentQuest = ProgramEngine.generateDailyQuest(
@@ -25,86 +30,198 @@ class SoloRepository extends ChangeNotifier {
   );
   Map<String, int> recoveryMap = ProgramEngine.defaultRecoveryMap();
   PrTrialState prTrial = PrTrialState(
-    lastPrDateIso: DateTime.now().subtract(const Duration(days: 25)).toIso8601String(),
+    lastPrDateIso: DateTime.now().toIso8601String(),
   );
-  int streakDays = 1;
+  int streakDays = 0;
   int totalWorkoutsCompleted = 0;
 
+  // Real data only — ZERO preset dummy friends or fake challenges!
   List<FriendChallenge> challenges = [];
+  List<FriendEntry> friends = [];
   List<PrAlertItem> prAlerts = [];
 
+  // Cached base64 Data URLs for Front & Back captured user photos (projected onto 3D mesh!)
+  String? frontPhotoDataUrl;
+  String? backPhotoDataUrl;
+
   bool isInitialized = false;
+  bool choseOfflineGuest = false;
   bool isBusyAction = false;
   String? activeToastTitle;
   String? activeToastBody;
   bool activeToastViolet = true;
 
+  StreamSubscription<List<FriendChallenge>>? _chSub;
+  StreamSubscription<List<PrAlertItem>>? _alertSub;
+  final Set<String> _notifiedAlertIds = {};
+
+  bool get isSignedIn => firebase.currentUser != null;
+  bool get needsAuthGate => !isSignedIn && !choseOfflineGuest && !profile.onboardingComplete;
+
   Future<void> init() async {
     final saved = await storage.loadState();
     if (saved != null) {
       _hydrateFromMap(saved);
-    } else {
-      _seedDefaultChallenges();
+      await _reloadPhotoDataUrls();
     }
+
+    final user = firebase.currentUser;
+    if (user != null) {
+      await _bindSignedInUser(user.uid, user.email, user.displayName);
+    }
+
     isInitialized = true;
     notifyListeners();
-    // Kick off silent background update check
     updater.init().then((_) => updater.checkForUpdates(silent: true));
   }
 
-  void _seedDefaultChallenges() {
-    challenges = [
-      FriendChallenge(
-        id: 'ch_push_year',
-        title: '2026–2027 Push-Up War',
-        exerciseKey: 'pushup',
-        exerciseLabel: 'Push-Ups',
-        duration: ChallengeDuration.yearly,
-        scoringMode: ChallengeScoringMode.totalVolume,
-        daysLeft: 298,
-        participants: const [
-          ChallengeParticipant(name: 'Karim', isMe: false, baseline: 25, score: 2982, deltaLabel: '+84 today'),
-          ChallengeParticipant(name: 'You', isMe: true, baseline: 20, score: 2840, deltaLabel: '+64 today'),
-          ChallengeParticipant(name: 'Youssef', isMe: false, baseline: 18, score: 2510, deltaLabel: '+48 today'),
-        ],
-      ),
-      FriendChallenge(
-        id: 'ch_squat_month',
-        title: 'Monthly Squat Growth',
-        exerciseKey: 'squat',
-        exerciseLabel: 'Bodyweight Squats',
-        duration: ChallengeDuration.monthly,
-        scoringMode: ChallengeScoringMode.mostImproved,
-        daysLeft: 12,
-        participants: const [
-          ChallengeParticipant(name: 'You', isMe: true, baseline: 40, score: 38, deltaLabel: '+38% growth'),
-          ChallengeParticipant(name: 'Sara', isMe: false, baseline: 35, score: 34, deltaLabel: '+34% growth'),
-          ChallengeParticipant(name: 'Karim', isMe: false, baseline: 70, score: 21, deltaLabel: '+21% growth'),
-        ],
-      ),
-      FriendChallenge(
-        id: 'ch_pull_duel',
-        title: 'Pull-Up Peak Duel (1v1)',
-        exerciseKey: 'pullup',
-        exerciseLabel: 'Pull-Ups',
-        duration: ChallengeDuration.monthly,
-        scoringMode: ChallengeScoringMode.peakPr,
-        daysLeft: 18,
-        participants: const [
-          ChallengeParticipant(name: 'You', isMe: true, baseline: 6, score: 12, deltaLabel: '12 max PR'),
-          ChallengeParticipant(name: 'Omar', isMe: false, baseline: 8, score: 11, deltaLabel: '11 max PR'),
-        ],
-      ),
-    ];
-    prAlerts = const [
-      PrAlertItem(who: 'Karim', message: 'Broke his Push-Up PR: 46 reps (+5)', timeLabel: '14m ago', isPr: true),
-      PrAlertItem(who: 'Sara', message: 'Broke her Plank PR: 125s (+20s)', timeLabel: '3h ago', isPr: true),
-      PrAlertItem(who: 'Karim', message: 'Overtook #1 in 2026–2027 Push-Up War', timeLabel: 'Yesterday', isPr: false),
-    ];
+  Future<void> _reloadPhotoDataUrls() async {
+    frontPhotoDataUrl = await _fileToDataUrl(profile.scanPhotos['front']);
+    backPhotoDataUrl = await _fileToDataUrl(profile.scanPhotos['back']);
+  }
+
+  Future<String?> _fileToDataUrl(String? path) async {
+    if (path == null || path.isEmpty) return null;
+    try {
+      final f = File(path);
+      if (!await f.exists()) return null;
+      final bytes = await f.readAsBytes();
+      final lower = path.toLowerCase();
+      final mime = lower.endsWith('.png') ? 'image/png' : 'image/jpeg';
+      return 'data:$mime;base64,${base64Encode(bytes)}';
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _bindSignedInUser(String uid, String? email, String? displayName) async {
+    final code = FirebaseSyncService.generateFriendCode(uid);
+    // Try pulling cloud state first if local onboarding isn't complete yet
+    try {
+      final cloud = await firebase.pullUserState(uid);
+      if (cloud != null && cloud['profile'] is Map<String, dynamic>) {
+        final localPhotos = Map<String, String>.from(profile.scanPhotos);
+        _hydrateFromMap(cloud);
+        if (localPhotos.isNotEmpty && profile.scanPhotos.isEmpty) {
+          profile = profile.copyWith(scanPhotos: localPhotos);
+        }
+        await _reloadPhotoDataUrls();
+      }
+    } catch (_) {}
+
+    profile = profile.copyWith(
+      uid: uid,
+      friendCode: profile.friendCode.isNotEmpty ? profile.friendCode : code,
+      signedInEmail: email ?? profile.signedInEmail,
+      displayName: (displayName != null && displayName.trim().isNotEmpty && profile.displayName == 'Athlete')
+          ? displayName.trim()
+          : profile.displayName,
+    );
+
+    _chSub?.cancel();
+    _chSub = firebase.watchMyChallenges(uid).listen((list) {
+      challenges = list;
+      notifyListeners();
+    }, onError: (_) {});
+
+    _alertSub?.cancel();
+    _alertSub = firebase.watchPrAlerts(uid).listen((list) {
+      for (final a in list) {
+        if (a.id.isNotEmpty && _notifiedAlertIds.add(a.id) && _notifiedAlertIds.length > 1) {
+          if (a.who != profile.displayName) {
+            showBanner('⚡ RIVAL ALERT', '${a.who}: ${a.message}', violet: true);
+            updater.postSystemNotification(title: '⚡ ${a.who} PR Alert', body: a.message);
+          }
+        }
+      }
+      prAlerts = list;
+      notifyListeners();
+    }, onError: (_) {});
+
+    await refreshFriends();
+    await _persist();
+    notifyListeners();
+  }
+
+  Future<void> signUpWithEmail({
+    required String name,
+    required String email,
+    required String password,
+  }) async {
+    final user = await firebase.signUp(displayName: name, email: email, password: password);
+    profile = profile.copyWith(
+      uid: user.uid,
+      friendCode: FirebaseSyncService.generateFriendCode(user.uid),
+      displayName: name.trim(),
+      signedInEmail: email.trim(),
+    );
+    choseOfflineGuest = false;
+    await _bindSignedInUser(user.uid, user.email, name.trim());
+    await _syncCloudSafe();
+    showBanner('ACCOUNT CREATED', 'Welcome $name! Friend Code: ${profile.friendCode}', violet: false);
+  }
+
+  Future<void> signInWithEmail({required String email, required String password}) async {
+    final user = await firebase.signIn(email: email, password: password);
+    choseOfflineGuest = false;
+    await _bindSignedInUser(user.uid, user.email, user.displayName);
+    showBanner('SIGNED IN', 'Synced your profile, challenges & friends.', violet: false);
+  }
+
+  void continueOfflineGuest() {
+    choseOfflineGuest = true;
+    if (profile.friendCode.isEmpty) {
+      profile = profile.copyWith(
+        friendCode: FirebaseSyncService.generateFriendCode('LOCAL${DateTime.now().millisecondsSinceEpoch}'),
+      );
+    }
+    notifyListeners();
+  }
+
+  Future<void> signOut() async {
+    await _chSub?.cancel();
+    await _alertSub?.cancel();
+    await firebase.signOut();
+    profile = profile.copyWith(clearUid: true, clearEmail: true);
+    friends = [];
+    choseOfflineGuest = true;
+    await _persist();
+    showBanner('SIGNED OUT', 'Local training data remains safely backed up.', violet: false);
+    notifyListeners();
+  }
+
+  Future<void> refreshFriends() async {
+    final uid = firebase.currentUser?.uid;
+    if (uid == null) return;
+    try {
+      friends = await firebase.fetchFriendsAndRequests(uid);
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<String> addFriendByCode(String code) async {
+    final uid = firebase.currentUser?.uid;
+    if (uid == null) throw Exception('Sign in first (Settings → Account) to add friends.');
+    final name = await firebase.sendFriendRequestByCode(
+      myUid: uid,
+      myName: profile.displayName,
+      targetCode: code,
+    );
+    await refreshFriends();
+    showBanner('REQUEST SENT', 'Friend request sent to $name!', violet: false);
+    return name;
+  }
+
+  Future<void> respondFriend(String requestId, {required bool accept}) async {
+    await firebase.respondFriendRequest(requestId, accept: accept);
+    await refreshFriends();
+    showBanner(accept ? 'FRIEND ADDED' : 'REQUEST DECLINED', accept ? 'You can now compete & get PR alerts!' : 'Removed request.', violet: false);
   }
 
   void _hydrateFromMap(Map<String, dynamic> map) {
-    profile = AthleteProfile.fromJson(map['profile'] as Map<String, dynamic>);
+    if (map['profile'] is Map<String, dynamic>) {
+      profile = AthleteProfile.fromJson(map['profile'] as Map<String, dynamic>);
+    }
     if (map['currentQuest'] is Map<String, dynamic>) {
       currentQuest = DailyQuest.fromJson(map['currentQuest'] as Map<String, dynamic>);
     } else {
@@ -117,19 +234,18 @@ class SoloRepository extends ChangeNotifier {
     if (map['prTrial'] is Map<String, dynamic>) {
       prTrial = PrTrialState.fromJson(map['prTrial'] as Map<String, dynamic>);
     }
-    streakDays = (map['streakDays'] as num?)?.toInt() ?? 1;
+    streakDays = (map['streakDays'] as num?)?.toInt() ?? 0;
     totalWorkoutsCompleted = (map['totalWorkoutsCompleted'] as num?)?.toInt() ?? 0;
     challenges = (map['challenges'] as List<dynamic>? ?? [])
-        .map((e) => FriendChallenge.fromJson(e as Map<String, dynamic>))
+        .map((e) => FriendChallenge.fromJson(e as Map<String, dynamic>, currentUid: profile.uid))
         .toList();
-    if (challenges.isEmpty) _seedDefaultChallenges();
     prAlerts = (map['prAlerts'] as List<dynamic>? ?? [])
         .map((e) => PrAlertItem.fromJson(e as Map<String, dynamic>))
         .toList();
   }
 
   Map<String, dynamic> _toPersistMap() => {
-        'schemaVersion': 1,
+        'schemaVersion': 2,
         'exportedAt': DateTime.now().toIso8601String(),
         'profile': profile.toJson(),
         'currentQuest': currentQuest.toJson(),
@@ -143,6 +259,20 @@ class SoloRepository extends ChangeNotifier {
 
   Future<void> _persist() async {
     await storage.saveState(_toPersistMap());
+    await _syncCloudSafe();
+  }
+
+  Future<void> _syncCloudSafe() async {
+    final uid = firebase.currentUser?.uid;
+    if (uid == null) return;
+    try {
+      await firebase.pushUserState(
+        uid: uid,
+        fullStateMap: _toPersistMap(),
+        profile: profile,
+        streakDays: streakDays,
+      );
+    } catch (_) {}
   }
 
   void showBanner(String title, String body, {bool violet = true}) {
@@ -164,13 +294,19 @@ class SoloRepository extends ChangeNotifier {
     isBusyAction = true;
     notifyListeners();
     try {
+      final hasPhotos = newProfile.hasFrontOrBackPhoto;
       profile = newProfile.copyWith(
         onboardingComplete: true,
         baselineMaxes: Map<String, int>.from(newProfile.prs),
+        // Auto-show their real photo 3D mesh if captured, otherwise respect With Shirt / Shirtless choice!
+        avatarAppearance: hasPhotos
+            ? 'photo'
+            : (newProfile.scanWithShirt ? 'clothed' : 'shirtless'),
       );
+      await _reloadPhotoDataUrls();
       currentQuest = ProgramEngine.generateDailyQuest(profile, dayNumber: 1, splitIndex: 0);
       await _persist();
-      showBanner('PROGRAM CALIBRATED', 'Your 3D mesh & personalized ${profile.primaryGoal} plan are live!', violet: false);
+      showBanner('PROGRAM CALIBRATED', 'Your 3D body & personalized ${profile.primaryGoal} plan are live!', violet: false);
     } finally {
       isBusyAction = false;
       notifyListeners();
@@ -179,6 +315,7 @@ class SoloRepository extends ChangeNotifier {
 
   Future<void> updateProfile(AthleteProfile updated, {bool rebuildQuest = false}) async {
     profile = updated;
+    await _reloadPhotoDataUrls();
     if (rebuildQuest) {
       currentQuest = ProgramEngine.generateDailyQuest(
         profile,
@@ -186,6 +323,12 @@ class SoloRepository extends ChangeNotifier {
         splitIndex: currentQuest.splitIndex,
       );
     }
+    await _persist();
+    notifyListeners();
+  }
+
+  Future<void> setAvatarAppearance(String mode) async {
+    profile = profile.copyWith(avatarAppearance: mode);
     await _persist();
     notifyListeners();
   }
@@ -212,12 +355,10 @@ class SoloRepository extends ChangeNotifier {
       list[exerciseIndex] = updatedEx;
       currentQuest = currentQuest.copyWith(exercises: list);
 
-      // Update muscle fatigue & matching volume challenges
       final curRec = recoveryMap[ex.muscleKey] ?? 90;
       recoveryMap[ex.muscleKey] = (curRec - 14).clamp(25, 100);
-      _creditChallengesVolume(ex.prKey, repsDone);
+      await _creditChallengesVolume(ex.prKey, repsDone);
 
-      // Check PR breakthrough (during PR Trial OR beating max organically)
       final oldPr = profile.prs[ex.prKey] ?? 0;
       if (isPrTrialAttempt && repsDone > oldPr) {
         final newPrs = Map<String, int>.from(profile.prs)..[ex.prKey] = repsDone;
@@ -227,17 +368,37 @@ class SoloRepository extends ChangeNotifier {
           consecutiveEasyLogs: 0,
           earlyTrialUnlocked: false,
         );
-        _creditChallengesPr(ex.prKey, repsDone);
+        await _creditChallengesPr(ex.prKey, repsDone);
         final delta = repsDone - oldPr;
-        final msg = 'New ${ex.name} PR: $repsDone ${ex.unit} (+$delta)! Plan recalibrated & rivals alerted.';
-        prAlerts = [
-          PrAlertItem(who: profile.displayName, message: msg, timeLabel: 'Just now', isPr: true),
-          ...prAlerts,
-        ];
+        final msg = 'New ${ex.name} PR: $repsDone ${ex.unit} (+$delta)!';
+
+        final uid = firebase.currentUser?.uid;
+        if (uid != null) {
+          final friendUids = friends.where((f) => f.status == 'accepted').map((f) => f.uid).toList();
+          try {
+            await firebase.broadcastPrAlert(
+              myUid: uid,
+              myName: profile.displayName,
+              friendUids: friendUids,
+              message: msg,
+              isPr: true,
+            );
+          } catch (_) {}
+        } else {
+          prAlerts = [
+            PrAlertItem(
+              id: 'local_${DateTime.now().millisecondsSinceEpoch}',
+              who: profile.displayName,
+              message: msg,
+              timeLabel: 'Just now',
+              isPr: true,
+            ),
+            ...prAlerts,
+          ];
+        }
         showBanner('NEW PERSONAL RECORD!', msg, violet: true);
         await updater.postSystemNotification(title: '⚡ PR Breakthrough Logged!', body: msg);
       } else {
-        // Track consecutive "Too Easy" ratings -> trigger early AI Breakthrough PR Trial!
         if (effort == EffortRating.tooEasy) {
           final nextEasy = prTrial.consecutiveEasyLogs + 1;
           final unlock = nextEasy >= 3;
@@ -255,7 +416,6 @@ class SoloRepository extends ChangeNotifier {
         }
       }
 
-      // If all exercises in Today's Quest are cleared, increment streak & celebrate
       if (currentQuest.isCleared) {
         streakDays += 1;
         totalWorkoutsCompleted += 1;
@@ -270,7 +430,6 @@ class SoloRepository extends ChangeNotifier {
   }
 
   Future<void> advanceToNextDayQuest() async {
-    // Recover all muscles slightly overnight
     recoveryMap = recoveryMap.map((k, v) => MapEntry(k, (v + 30).clamp(35, 100)));
     currentQuest = ProgramEngine.generateDailyQuest(
       profile,
@@ -299,78 +458,98 @@ class SoloRepository extends ChangeNotifier {
     }
   }
 
-  Future<void> createChallenge({
+  Future<FriendChallenge> createChallenge({
     required String title,
     required String exerciseKey,
     required String exerciseLabel,
     required ChallengeDuration duration,
     required ChallengeScoringMode scoringMode,
-    required String rivalName,
   }) async {
-    final days = switch (duration) {
-      ChallengeDuration.weekly => 7,
-      ChallengeDuration.monthly => 30,
-      ChallengeDuration.yearly => 365,
-    };
-    final myBase = profile.prs[exerciseKey] ?? 10;
-    final ch = FriendChallenge(
-      id: 'ch_${DateTime.now().millisecondsSinceEpoch}',
+    final myUid = firebase.currentUser?.uid ?? 'local_me';
+    final ch = await firebase.createCloudChallenge(
+      myUid: myUid,
+      profile: profile,
       title: title,
       exerciseKey: exerciseKey,
       exerciseLabel: exerciseLabel,
       duration: duration,
       scoringMode: scoringMode,
-      daysLeft: days,
-      participants: [
-        ChallengeParticipant(
-          name: profile.displayName,
-          isMe: true,
-          baseline: myBase,
-          score: scoringMode == ChallengeScoringMode.peakPr ? myBase : 0,
-          deltaLabel: 'Active',
-        ),
-        ChallengeParticipant(
-          name: rivalName.trim().isEmpty ? 'Karim' : rivalName.trim(),
-          isMe: false,
-          baseline: (myBase * 0.9).round().clamp(1, 100),
-          score: 0,
-          deltaLabel: 'Invited',
-        ),
-      ],
     );
-    challenges = [ch, ...challenges];
+    if (firebase.currentUser == null) {
+      challenges = [ch, ...challenges];
+    }
     await _persist();
-    showBanner('CHALLENGE LAUNCHED', '$title (${ch.scoringLabel}) ready!', violet: false);
+    showBanner('CHALLENGE CREATED', 'Share invite code ${ch.inviteCode} with friends!', violet: false);
     notifyListeners();
+    return ch;
   }
 
-  void _creditChallengesVolume(String exerciseKey, int reps) {
-    challenges = challenges.map((c) {
-      if (c.exerciseKey != exerciseKey || c.scoringMode != ChallengeScoringMode.totalVolume) return c;
+  Future<String> joinChallengeByCode(String code) async {
+    final uid = firebase.currentUser?.uid;
+    if (uid == null) throw Exception('Sign in first (Settings → Account) to join cloud challenges.');
+    final title = await firebase.joinChallengeByCode(
+      myUid: uid,
+      profile: profile,
+      inviteCode: code,
+    );
+    showBanner('JOINED CHALLENGE', 'You joined "$title"!', violet: false);
+    return title;
+  }
+
+  Future<void> _creditChallengesVolume(String exerciseKey, int reps) async {
+    final myUid = firebase.currentUser?.uid ?? 'local_me';
+    final updated = <FriendChallenge>[];
+    for (final c in challenges) {
+      if (c.exerciseKey != exerciseKey || c.scoringMode != ChallengeScoringMode.totalVolume) {
+        updated.add(c);
+        continue;
+      }
+      ChallengeParticipant? updatedMe;
       final ps = c.participants.map((p) {
         if (!p.isMe) return p;
-        return p.copyWith(score: p.score + reps, deltaLabel: '+$reps just now');
+        updatedMe = p.copyWith(score: p.score + reps, deltaLabel: '+$reps logged');
+        return updatedMe!;
       }).toList();
-      return c.copyWith(participants: ps);
-    }).toList();
+      updated.add(c.copyWith(participants: ps));
+      if (updatedMe != null && firebase.currentUser != null) {
+        try {
+          await firebase.syncMyChallengeScore(challengeId: c.id, myUid: myUid, me: updatedMe!);
+        } catch (_) {}
+      }
+    }
+    challenges = updated;
   }
 
-  void _creditChallengesPr(String exerciseKey, int newPr) {
-    challenges = challenges.map((c) {
-      if (c.exerciseKey != exerciseKey) return c;
+  Future<void> _creditChallengesPr(String exerciseKey, int newPr) async {
+    final myUid = firebase.currentUser?.uid ?? 'local_me';
+    final updated = <FriendChallenge>[];
+    for (final c in challenges) {
+      if (c.exerciseKey != exerciseKey) {
+        updated.add(c);
+        continue;
+      }
+      ChallengeParticipant? updatedMe;
       final ps = c.participants.map((p) {
         if (!p.isMe) return p;
         if (c.scoringMode == ChallengeScoringMode.peakPr && newPr > p.score) {
-          return p.copyWith(score: newPr, deltaLabel: '$newPr max PR');
+          updatedMe = p.copyWith(score: newPr, deltaLabel: '$newPr max PR');
+          return updatedMe!;
         }
         if (c.scoringMode == ChallengeScoringMode.mostImproved && p.baseline > 0) {
           final pct = (((newPr - p.baseline) / p.baseline) * 100).round().clamp(0, 999);
-          return p.copyWith(score: pct, deltaLabel: '+$pct% growth');
+          updatedMe = p.copyWith(score: pct, deltaLabel: '+$pct% growth');
+          return updatedMe!;
         }
         return p;
       }).toList();
-      return c.copyWith(participants: ps);
-    }).toList();
+      updated.add(c.copyWith(participants: ps));
+      if (updatedMe != null && firebase.currentUser != null) {
+        try {
+          await firebase.syncMyChallengeScore(challengeId: c.id, myUid: myUid, me: updatedMe!);
+        } catch (_) {}
+      }
+    }
+    challenges = updated;
   }
 
   String exportBackupJson() => const JsonEncoder.withIndent('  ').convert(_toPersistMap());
@@ -380,6 +559,7 @@ class SoloRepository extends ChangeNotifier {
       final decoded = jsonDecode(rawJson) as Map<String, dynamic>;
       if (decoded['profile'] is! Map<String, dynamic>) return false;
       _hydrateFromMap(decoded);
+      await _reloadPhotoDataUrls();
       await _persist();
       showBanner('BACKUP RESTORED', 'Profile, PRs & Challenges restored cleanly.', violet: false);
       notifyListeners();
@@ -387,5 +567,12 @@ class SoloRepository extends ChangeNotifier {
     } catch (_) {
       return false;
     }
+  }
+
+  @override
+  void dispose() {
+    _chSub?.cancel();
+    _alertSub?.cancel();
+    super.dispose();
   }
 }
