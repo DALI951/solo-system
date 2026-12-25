@@ -61,11 +61,8 @@ class AthleteProfile {
     this.prs = const {'pushup': 20, 'pullup': 5, 'squat': 40, 'plank': 60},
     this.baselineMaxes = const {'pushup': 20, 'pullup': 5, 'squat': 40, 'plank': 60},
     this.proportions = const BodyProportions(),
-    this.scanPhotos = const {},
-    this.avatarAppearance = 'clothed', // clothed (default compression shirt + shorts) | shirtless | photo
-    this.scanWithShirt = true,
+    this.avatarAppearance = 'suit', // suit (Tactical Compression Suit + X-Ray Muscles) | anatomy (Full Cinema Anatomy)
     this.geminiApiKey = '',
-    this.tripoApiKey = '',
     this.onboardingComplete = false,
   });
 
@@ -89,19 +86,18 @@ class AthleteProfile {
   final Map<String, int> prs;
   final Map<String, int> baselineMaxes;
   final BodyProportions proportions;
-  final Map<String, String> scanPhotos; // front, left, back, right -> local file path
-  final String avatarAppearance;        // clothed | shirtless | photo
-  final bool scanWithShirt;
+  final String avatarAppearance; // suit | anatomy
   final String geminiApiKey;
-  final String tripoApiKey;
   final bool onboardingComplete;
-
-  bool get hasFrontOrBackPhoto =>
-      (scanPhotos['front']?.isNotEmpty ?? false) || (scanPhotos['back']?.isNotEmpty ?? false);
 
   double get bmi {
     final hM = (heightCm / 100.0).clamp(1.2, 2.4);
     return weightKg / (hM * hM);
+  }
+
+  static String _normalizeAppearance(String? raw) {
+    if (raw == 'anatomy' || raw == 'shirtless') return 'anatomy';
+    return 'suit';
   }
 
   AthleteProfile copyWith({
@@ -127,11 +123,8 @@ class AthleteProfile {
     Map<String, int>? prs,
     Map<String, int>? baselineMaxes,
     BodyProportions? proportions,
-    Map<String, String>? scanPhotos,
     String? avatarAppearance,
-    bool? scanWithShirt,
     String? geminiApiKey,
-    String? tripoApiKey,
     bool? onboardingComplete,
   }) =>
       AthleteProfile(
@@ -155,11 +148,8 @@ class AthleteProfile {
         prs: prs ?? this.prs,
         baselineMaxes: baselineMaxes ?? this.baselineMaxes,
         proportions: proportions ?? this.proportions,
-        scanPhotos: scanPhotos ?? this.scanPhotos,
-        avatarAppearance: avatarAppearance ?? this.avatarAppearance,
-        scanWithShirt: scanWithShirt ?? this.scanWithShirt,
+        avatarAppearance: avatarAppearance != null ? _normalizeAppearance(avatarAppearance) : this.avatarAppearance,
         geminiApiKey: geminiApiKey ?? this.geminiApiKey,
-        tripoApiKey: tripoApiKey ?? this.tripoApiKey,
         onboardingComplete: onboardingComplete ?? this.onboardingComplete,
       );
 
@@ -184,11 +174,8 @@ class AthleteProfile {
         'prs': prs,
         'baselineMaxes': baselineMaxes,
         'proportions': proportions.toJson(),
-        'scanPhotos': scanPhotos,
         'avatarAppearance': avatarAppearance,
-        'scanWithShirt': scanWithShirt,
         'geminiApiKey': geminiApiKey,
-        'tripoApiKey': tripoApiKey,
         'onboardingComplete': onboardingComplete,
       };
 
@@ -223,12 +210,8 @@ class AthleteProfile {
         proportions: j['proportions'] is Map<String, dynamic>
             ? BodyProportions.fromJson(j['proportions'] as Map<String, dynamic>)
             : const BodyProportions(),
-        scanPhotos: (j['scanPhotos'] as Map<String, dynamic>? ?? {})
-            .map((k, v) => MapEntry(k, v.toString())),
-        avatarAppearance: j['avatarAppearance'] as String? ?? 'clothed',
-        scanWithShirt: j['scanWithShirt'] as bool? ?? true,
+        avatarAppearance: _normalizeAppearance(j['avatarAppearance'] as String?),
         geminiApiKey: j['geminiApiKey'] as String? ?? '',
-        tripoApiKey: j['tripoApiKey'] as String? ?? '',
         onboardingComplete: j['onboardingComplete'] as bool? ?? false,
       );
 }

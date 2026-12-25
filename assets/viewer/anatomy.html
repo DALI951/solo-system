@@ -14,10 +14,10 @@
     }
     #stage {
       position: relative; width: 100%; height: 100%;
-      background: radial-gradient(ellipse 68% 46% at 50% 47%, rgba(0, 229, 255, 0.13) 0%, rgba(10, 24, 52, 0.05) 55%, transparent 85%);
+      background: radial-gradient(ellipse 68% 48% at 50% 47%, rgba(0, 229, 255, 0.16) 0%, rgba(12, 26, 58, 0.06) 56%, transparent 86%);
     }
     #stage.rec {
-      background: radial-gradient(ellipse 68% 46% at 50% 47%, rgba(244, 63, 94, 0.12) 0%, rgba(245, 158, 11, 0.05) 55%, transparent 85%);
+      background: radial-gradient(ellipse 68% 48% at 50% 47%, rgba(244, 63, 94, 0.15) 0%, rgba(245, 158, 11, 0.05) 56%, transparent 86%);
     }
     canvas { width: 100%; height: 100%; display: block; }
     #calloutSvg {
@@ -29,17 +29,17 @@
     }
     .ctag {
       position: absolute;
-      background: rgba(6, 12, 24, 0.84);
-      border: 1px solid rgba(0, 229, 255, 0.30);
+      background: rgba(5, 11, 24, 0.86);
+      border: 1px solid rgba(0, 229, 255, 0.34);
       border-left: 2.5px solid #00e5ff;
       border-radius: 8px;
       padding: 4px 8px;
       pointer-events: auto;
-      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.50);
       transition: opacity 0.18s ease;
     }
     .ctag.right {
-      border-left: 1px solid rgba(0, 229, 255, 0.30);
+      border-left: 1px solid rgba(0, 229, 255, 0.34);
       border-right: 2.5px solid #00e5ff;
       text-align: right;
     }
@@ -64,7 +64,7 @@
   <script src="anatomy3d.js"></script>
   <script>
     (function () {
-      const { engine, render2DSchematic } = window.SoloAnatomy;
+      const { engine, render2DSchematic, EXERCISE_CAMERA } = window.SoloAnatomy;
       const stage = document.getElementById('stage');
       const canvas = document.getElementById('glCanvas');
       const svg = document.getElementById('calloutSvg');
@@ -72,37 +72,44 @@
 
       const st = {
         mode: 'targets',
-        clothMode: 'clothed', // clothed (default compression shirt + shorts) | shirtless | photo
+        clothMode: 'suit', // suit (tactical compression suit + cinema X-Ray muscles) | anatomy (full sculpted statue)
         exercise: 'idle',
         slowMo: false,
         mode2D: false,
         prMode: false,
         showCallouts: true,
-        primary: ['chest', 'front_delts', 'triceps', 'abs'],
-        secondary: ['obliques', 'forearms'],
+        primary: ['chest', 'upper_chest', 'front_delts', 'triceps', 'upper_abs'],
+        secondary: ['side_delts', 'serratus', 'obliques', 'lower_abs'],
         completed: [],
         recoveryMap: {
-          chest: 98, front_delts: 94, triceps: 96, biceps: 92, forearms: 90,
-          abs: 95, obliques: 93, traps: 76, lats: 71, lower_back: 82,
-          glutes: 44, quads: 38, hamstrings: 42, calves: 62
+          upper_chest: 98, chest: 98, front_delts: 94, side_delts: 95, rear_delts: 82,
+          biceps: 92, triceps: 96, forearms: 90, upper_abs: 95, lower_abs: 94,
+          obliques: 93, serratus: 96, traps: 78, mid_back: 76, lats: 72,
+          lower_back: 84, glutes: 46, quads: 40, hamstrings: 44, calves: 66
         },
         calloutsFront: [
-          { key: 'chest',       lbl: 'CHEST',   sub: '4×16 Push-Ups', color: '#00e5ff', yPct: 0.24 },
-          { key: 'front_delts', lbl: 'DELTS',   sub: '3×12 Pike',     color: '#00e5ff', yPct: 0.17 },
-          { key: 'triceps',     lbl: 'TRICEPS', sub: '4×14 Dips',     color: '#38bdf8', yPct: 0.37 },
-          { key: 'abs',         lbl: 'CORE',    sub: '3×60s Plank',   color: '#00e5ff', yPct: 0.46 }
+          { key: 'upper_chest', lbl: 'UPPER CHEST', sub: '4×16 Push-Ups', color: '#00e5ff', yPct: 0.17 },
+          { key: 'front_delts', lbl: 'FRONT DELTS', sub: '3×10 Pike',     color: '#00e5ff', yPct: 0.27 },
+          { key: 'serratus',    lbl: 'SERRATUS',    sub: 'Active Synergist', color: '#38bdf8', yPct: 0.38 },
+          { key: 'upper_abs',   lbl: 'CORE / ABS',  sub: '3×60s Plank',   color: '#00e5ff', yPct: 0.49 }
         ],
         calloutsBack: [
-          { key: 'traps',      lbl: 'TRAPS',      sub: 'Pull Day • 76%', color: '#94a3b8', yPct: 0.20 },
-          { key: 'lats',       lbl: 'LATS',       sub: 'Tomorrow • 71%', color: '#f59e0b', yPct: 0.34 },
-          { key: 'glutes',     lbl: 'GLUTES',     sub: 'Resting • 44%',  color: '#f43f5e', yPct: 0.51 },
-          { key: 'hamstrings', lbl: 'HAMSTRINGS', sub: 'Resting • 42%',  color: '#f43f5e', yPct: 0.66 }
+          { key: 'traps',      lbl: 'TRAPS',      sub: 'Pull Day • 78%', color: '#94a3b8', yPct: 0.17 },
+          { key: 'lats',       lbl: 'LATS',       sub: 'Tomorrow • 72%', color: '#f59e0b', yPct: 0.30 },
+          { key: 'triceps',    lbl: 'TRICEPS',    sub: '3×14 Bench Dips', color: '#00e5ff', yPct: 0.41 },
+          { key: 'glutes',     lbl: 'GLUTES',     sub: 'Resting • 46%',  color: '#f43f5e', yPct: 0.54 },
+          { key: 'calves',     lbl: 'CALVES',     sub: 'Ready • 66%',    color: '#f59e0b', yPct: 0.70 }
         ],
         morph: { shoulderScale: 1.0, waistScale: 0.98, limbThickness: 1.0, heightScale: 1.0 },
         selectedMuscle: null,
         yaw: 0.18,
         targetYaw: 0.18,
-        pitch: 0.05
+        pitch: 0.05,
+        targetPitch: 0.05,
+        distance: 2.74,
+        targetDist: 2.74,
+        targetY: 0.0,
+        goalTargetY: 0.0
       };
 
       function notifyFlutter(payload) {
@@ -119,7 +126,7 @@
       window.addEventListener('resize', resize);
       resize();
 
-      // Pointer drag 360° orbit + pixel-accurate tap picking
+      // Pointer drag 360° orbit + pixel-accurate tap picking across all 20 muscles
       let dragging = false, moved = 0, lx = 0, ly = 0;
       canvas.addEventListener('pointerdown', (e) => {
         dragging = true; moved = 0; lx = e.clientX; ly = e.clientY;
@@ -132,7 +139,8 @@
         lx = e.clientX; ly = e.clientY;
         st.yaw += dx * 0.012;
         st.targetYaw = st.yaw;
-        st.pitch = Math.max(-0.35, Math.min(0.55, st.pitch + dy * 0.007));
+        st.pitch = Math.max(-0.35, Math.min(0.60, st.pitch + dy * 0.007));
+        st.targetPitch = st.pitch;
       });
       canvas.addEventListener('pointerup', (e) => {
         if (!dragging) return;
@@ -147,12 +155,11 @@
       });
 
       function buildOpts(time) {
-        const isEx = st.exercise !== 'idle';
         return {
           yaw: st.yaw,
-          pitch: isEx ? Math.max(0.10, st.pitch) : st.pitch,
-          distance: st.exercise === 'pullup' ? 3.2 : (isEx ? 2.85 : 2.72),
-          targetY: (st.exercise === 'pushup' || st.exercise === 'plank') ? -0.26 : (st.exercise === 'pullup' ? 0.34 : 0.0),
+          pitch: st.pitch,
+          distance: st.distance,
+          targetY: st.targetY,
           mode: st.mode,
           clothMode: st.clothMode,
           exercise: st.exercise,
@@ -184,19 +191,23 @@
         let items;
         if (st.mode === 'recovery') {
           items = isBack ? [
-            { key: 'lats',       lbl: 'RECOVERING', sub: `Lats • ${st.recoveryMap.lats || 71}%`,       color: '#f59e0b', yPct: 0.33 },
-            { key: 'glutes',     lbl: 'FATIGUED',   sub: `Glutes • ${st.recoveryMap.glutes || 44}%`,   color: '#f43f5e', yPct: 0.50 },
-            { key: 'hamstrings', lbl: 'FATIGUED',   sub: `Hams • ${st.recoveryMap.hamstrings || 42}%`, color: '#f43f5e', yPct: 0.66 }
+            { key: 'traps',      lbl: 'RECOVERING', sub: `Traps • ${st.recoveryMap.traps || 78}%`,       color: '#f59e0b', yPct: 0.17 },
+            { key: 'lats',       lbl: 'RECOVERING', sub: `Lats • ${st.recoveryMap.lats || 72}%`,         color: '#f59e0b', yPct: 0.30 },
+            { key: 'lower_back', lbl: 'READY',      sub: `Lower Back • ${st.recoveryMap.lower_back || 84}%`, color: '#10b981', yPct: 0.43 },
+            { key: 'glutes',     lbl: 'FATIGUED',   sub: `Glutes • ${st.recoveryMap.glutes || 46}%`,     color: '#f43f5e', yPct: 0.55 },
+            { key: 'hamstrings', lbl: 'FATIGUED',   sub: `Hams • ${st.recoveryMap.hamstrings || 44}%`,   color: '#f43f5e', yPct: 0.68 }
           ] : [
-            { key: 'chest',       lbl: 'READY',    sub: `Chest • ${st.recoveryMap.chest || 98}%`, color: '#10b981', yPct: 0.24 },
-            { key: 'front_delts', lbl: 'READY',    sub: `Delts • ${st.recoveryMap.front_delts || 94}%`, color: '#10b981', yPct: 0.17 },
-            { key: 'quads',       lbl: 'FATIGUED', sub: `Quads • ${st.recoveryMap.quads || 38}%`, color: '#f43f5e', yPct: 0.64 }
+            { key: 'chest',       lbl: 'READY',    sub: `Chest • ${st.recoveryMap.chest || 98}%`, color: '#10b981', yPct: 0.22 },
+            { key: 'side_delts',  lbl: 'READY',    sub: `Delts • ${st.recoveryMap.side_delts || 95}%`, color: '#10b981', yPct: 0.14 },
+            { key: 'upper_abs',   lbl: 'READY',    sub: `Abs • ${st.recoveryMap.upper_abs || 95}%`, color: '#10b981', yPct: 0.39 },
+            { key: 'obliques',    lbl: 'READY',    sub: `Obliques • ${st.recoveryMap.obliques || 93}%`, color: '#10b981', yPct: 0.50 },
+            { key: 'quads',       lbl: 'FATIGUED', sub: `Quads • ${st.recoveryMap.quads || 40}%`, color: '#f43f5e', yPct: 0.66 }
           ];
         } else {
           items = isBack ? st.calloutsBack : st.calloutsFront;
         }
 
-        const sig = `${st.mode}-${isBack ? 'b' : 'f'}-${items.map((x) => x.sub).join('|')}`;
+        const sig = `${st.mode}-${isBack ? 'b' : 'f'}-${items.map((x) => x.key + ':' + x.sub).join('|')}`;
         if (lastTagSig !== sig) {
           lastTagSig = sig;
           tagsEl.innerHTML = items.map((it) => `
@@ -233,45 +244,52 @@
           tag.style.borderRightColor = side === 'right' ? it.color : 'rgba(0,229,255,0.28)';
 
           const tagY = it.yPct * H + 17;
-          const edgeX = side === 'left' ? 104 : (W - 104);
+          const edgeX = side === 'left' ? 106 : (W - 106);
           const kneeX = side === 'left' ? Math.min(ax - 12, edgeX + 18) : Math.max(ax + 12, edgeX - 18);
 
           paths += `
             <g opacity="${vis.toFixed(2)}">
               <polyline points="${ax.toFixed(1)},${ay.toFixed(1)} ${kneeX.toFixed(1)},${tagY.toFixed(1)} ${edgeX.toFixed(1)},${tagY.toFixed(1)}"
-                        fill="none" stroke="${it.color}" stroke-width="1.2" stroke-opacity="0.78"/>
-              <circle cx="${ax.toFixed(1)}" cy="${ay.toFixed(1)}" r="5.5" fill="none" stroke="${it.color}" stroke-opacity="0.4" stroke-width="1"/>
+                        fill="none" stroke="${it.color}" stroke-width="1.25" stroke-opacity="0.82"/>
+              <circle cx="${ax.toFixed(1)}" cy="${ay.toFixed(1)}" r="5.5" fill="none" stroke="${it.color}" stroke-opacity="0.45" stroke-width="1"/>
               <circle cx="${ax.toFixed(1)}" cy="${ay.toFixed(1)}" r="2.6" fill="${it.color}"/>
             </g>`;
         }
         svg.innerHTML = paths;
       }
 
+      let lastExercise = 'idle';
       window.SoloBridge = {
         setState(jsonStr) {
           const patch = typeof jsonStr === 'string' ? JSON.parse(jsonStr) : jsonStr;
-          if (patch.frontPhotoDataUrl) {
-            engine.setPhotoTexture('front', patch.frontPhotoDataUrl, (est) => {
-              notifyFlutter({ type: 'photoProportions', shoulderScale: est.shoulderScale, waistScale: est.waistScale });
-            });
-            delete patch.frontPhotoDataUrl;
-          }
-          if (patch.backPhotoDataUrl) {
-            engine.setPhotoTexture('back', patch.backPhotoDataUrl);
-            delete patch.backPhotoDataUrl;
-          }
           Object.assign(st, patch);
           stage.classList.toggle('rec', st.mode === 'recovery');
-          if (patch.exercise && patch.exercise !== 'idle') {
-            st.yaw = 0.65; st.targetYaw = 0.65; st.pitch = 0.16;
+          // Auto-frame the ideal coaching angle whenever the active exercise changes!
+          if (patch.exercise && patch.exercise !== lastExercise) {
+            lastExercise = patch.exercise;
+            const cam = EXERCISE_CAMERA[patch.exercise] || EXERCISE_CAMERA.idle;
+            st.targetYaw = cam.yaw;
+            st.targetPitch = cam.pitch;
+            st.targetDist = cam.dist;
+            st.goalTargetY = cam.targetY;
+            if (patch.exercise !== 'idle') {
+              st.yaw = cam.yaw; st.pitch = cam.pitch; st.distance = cam.dist; st.targetY = cam.targetY;
+            }
           }
           lastTagSig = '';
         },
         snapAngle(side) {
           st.targetYaw = side === 'back' ? Math.PI - 0.16 : 0.16;
-          st.pitch = 0.05;
+          st.targetPitch = 0.05;
         }
       };
+
+      // Support URL query params for instant browser visual QA (e.g., ?ex=pike_pushup&cloth=anatomy)
+      const q = new URLSearchParams(window.location.search);
+      if (q.get('ex')) window.SoloBridge.setState({ exercise: q.get('ex'), showCallouts: false });
+      if (q.get('cloth')) st.clothMode = q.get('cloth');
+      if (q.get('mode')) { st.mode = q.get('mode'); stage.classList.toggle('rec', st.mode === 'recovery'); }
+      if (q.get('back') === '1') { st.yaw = st.targetYaw = Math.PI - 0.16; }
 
       let lastTs = 0, phase = 0;
       function loop(ts) {
@@ -279,7 +297,11 @@
         lastTs = ts;
         phase += dt * (st.slowMo ? 0.45 : 1.0);
         if (!dragging) {
-          st.yaw += (st.targetYaw - st.yaw) * Math.min(1, dt * 8);
+          const ease = Math.min(1, dt * 8);
+          st.yaw += (st.targetYaw - st.yaw) * ease;
+          st.pitch += (st.targetPitch - st.pitch) * ease;
+          st.distance += (st.targetDist - st.distance) * ease;
+          st.targetY += (st.goalTargetY - st.targetY) * ease;
         }
 
         const opts = buildOpts(ts * 0.001);

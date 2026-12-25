@@ -2,17 +2,27 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import '../../domain/models/athlete_profile.dart';
 import '../../domain/models/challenge.dart';
 
-/// Real Firebase Auth + Cloud Firestore service using isolated `solo_*` collections
-/// on project `calisthenics-app-77127`. Zero dummy/preset data!
+/// Real Firebase Auth (Google Sign-In + Email/Password) & Cloud Firestore service
+/// using isolated `solo_*` collections on project `calisthenics-app-77127`.
 class FirebaseSyncService {
   static const String colUsers = 'solo_users';
   static const String colPublic = 'solo_public_profiles';
   static const String colFriendReqs = 'solo_friend_requests';
   static const String colChallenges = 'solo_challenges';
   static const String colAlerts = 'solo_pr_alerts';
+
+  // Web OAuth 2.0 Client ID from Firebase project `calisthenics-app-77127` (google-services.json client_type 3)
+  static const String _webClientId =
+      '706687524703-l8nboplulqotabpkcfn77p0b1tqk3d04.apps.googleusercontent.com';
+
+  final GoogleSignIn _googleSignIn = GoogleSignIn(
+    scopes: const ['email', 'profile'],
+    serverClientId: _webClientId,
+  );
 
   bool get isFirebaseReady => Firebase.apps.isNotEmpty;
   FirebaseAuth? get _auth => isFirebaseReady ? FirebaseAuth.instance : null;
@@ -39,7 +49,38 @@ class FirebaseSyncService {
     return buf.toString();
   }
 
-  // ---- Authentication ----
+  // ---- Authentication (Google Sign-In + Email/Password) ----
+  Future<User> signInWithGoogle() async {
+    final auth = _auth;
+    if (auth == null) throw Exception('Firebase is not initialized on this device.');
+
+    // Clear stale Google session picker so user can always choose their Google account cleanly
+    try {
+      await _googleSignIn.signOut();
+    } catch (_) {}
+
+    final googleUser = await _googleSignIn.signIn();
+    if (googleUser == null) {
+      throw Exception('Google sign-in was cancelled.');
+    }
+
+    final googleAuth = await googleUser.authentication;
+    if (googleAuth.idToken == null && googleAuth.accessToken == null) {
+      throw Exception('Google did not return an auth token. Please check Play Services and try again.');
+    }
+
+    final credential = GoogleAuthProvider.credential(
+      accessToken: googleAuth.accessToken,
+      idToken: googleAuth.idToken,
+    );
+    final userCred = await auth.signInWithCredential(credential);
+    final user = userCred.user;
+    if (user == null) {
+      throw Exception('Failed to complete Google sign-in.');
+    }
+    return user;
+  }
+
   Future<User> signUp({
     required String displayName,
     required String email,
@@ -73,6 +114,9 @@ class FirebaseSyncService {
   }
 
   Future<void> signOut() async {
+    try {
+      await _googleSignIn.signOut();
+    } catch (_) {}
     await _auth?.signOut();
   }
 
@@ -87,8 +131,7 @@ class FirebaseSyncService {
     if (db == null) return;
     final code = profile.friendCode.isNotEmpty ? profile.friendCode : generateFriendCode(uid);
 
-    // Strip local phone photo file paths before syncing private cloud state
-    final cleanProfile = profile.copyWith(uid: uid, friendCode: code, scanPhotos: const {});
+    final cleanProfile = profile.copyWith(uid: uid, friendCode: code);
     final safeState = Map<String, dynamic>.from(fullStateMap)
       ..['uid'] = uid
       ..['friendCode'] = code
@@ -97,7 +140,7 @@ class FirebaseSyncService {
 
     await db.collection(colUsers).doc(uid).set(safeState, SetOptions(merge: true));
 
-    // Strictly minimal public profile (ZERO weight, height, injuries, or photos!)
+    // Strictly minimal public profile (ZERO weight, height, or injuries!)
     await db.collection(colPublic).doc(uid).set({
       'uid': uid,
       'displayName': profile.displayName.trim().isEmpty ? 'Athlete' : profile.displayName.trim(),
@@ -136,7 +179,6 @@ class FirebaseSyncService {
       throw Exception('That is your own Friend Code!');
     }
 
-    // Prevent duplicate request
     final pairId = myUid.compareTo(toUid) < 0 ? '${myUid}_$toUid' : '${toUid}_$myUid';
     final existing = await db.collection(colFriendReqs).doc(pairId).get();
     if (existing.exists) {

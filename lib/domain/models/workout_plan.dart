@@ -18,7 +18,7 @@ class PlannedExercise {
   });
 
   final String id;
-  final String demoKey; // pushup | squat | pullup | plank
+  final String demoKey; // 18 distinct 3D biomechanical demo keys
   final String prKey;   // pushup | pullup | squat | plank
   final String name;
   final String muscleKey;
@@ -34,6 +34,7 @@ class PlannedExercise {
   bool get isCompleted => completedSets >= sets;
 
   PlannedExercise copyWith({
+    String? demoKey,
     String? name,
     int? sets,
     int? targetReps,
@@ -45,7 +46,7 @@ class PlannedExercise {
   }) =>
       PlannedExercise(
         id: id,
-        demoKey: demoKey,
+        demoKey: demoKey ?? this.demoKey,
         prKey: prKey,
         name: name ?? this.name,
         muscleKey: muscleKey,

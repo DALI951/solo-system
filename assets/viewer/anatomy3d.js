@@ -1,40 +1,80 @@
 /**
- * Solo Leveling Fitness — High-Resolution Sculpted 3D Anatomy, Athletic Clothing & Multi-View Photo Projection Engine
+ * Solo System — Cinema-Grade 20-Muscle Holographic 3D Anatomy & 18-Movement Biomechanical Engine
  *
- * Appearance Modes (`clothMode`):
- *  - 0 ('clothed' — DEFAULT): Sleek dark carbon-weave tactical compression shirt & athletic training shorts,
- *    with luminous Solo Leveling holographic cyan muscle-fibers projecting cleanly through the shirt.
- *  - 1 ('shirtless'): Shirtless athletic torso + dark training shorts (optional user toggle!).
- *  - 2 ('photo'): Real multi-view UV texture projection from the user's captured Front & Back 4-side photos
- *    (showing their actual face, hair, skin & shirt/clothes on the 3D body!) with subtle cyan target overlay!
+ * Features:
+ *  - 20 distinct sculpted anatomical muscle groups with biological multi-layered fiber striations,
+ *    subsurface biometric glow, upward mana energy scanwaves, and floating Solo Leveling particles.
+ *  - 2 Clean Cinema Appearance Modes (ZERO photo capture needed):
+ *      0 ('suit' — DEFAULT): Sleek dark carbon-weave Solo System athletic compression suit + shorts
+ *        with luminous holographic X-Ray muscle fibers shining crisply right through the suit!
+ *      1 ('anatomy'): Full rim-lit obsidian bronze/graphite hyper-sculpted anatomy statue + training shorts.
+ *  - 13-bone GPU Linear Blend Skinning rig + 18 biomechanically accurate full-body exercise animations
+ *    with procedural holographic gym props (overhead bar, low row bar, plyo bench, floor scanner)
+ *    AND matching per-exercise 2D biomechanical schematics!
  */
 
 (function (global) {
   'use strict';
 
   const MUSCLE_LIST = [
-    'chest', 'front_delts', 'biceps', 'triceps', 'forearms',
-    'abs', 'obliques', 'traps', 'lats', 'lower_back',
-    'glutes', 'quads', 'hamstrings', 'calves'
+    'upper_chest', 'chest', 'front_delts', 'side_delts', 'rear_delts',
+    'biceps', 'triceps', 'forearms', 'upper_abs', 'lower_abs',
+    'obliques', 'serratus', 'traps', 'mid_back', 'lats',
+    'lower_back', 'glutes', 'quads', 'hamstrings', 'calves'
   ];
 
   const BONE_NAMES = [
     'pelvis', 'torso', 'head',
     'lShoulder', 'lElbow', 'rShoulder', 'rElbow',
-    'lHip', 'lKnee', 'rHip', 'rKnee'
+    'lHip', 'lKnee', 'lAnkle', 'rHip', 'rKnee', 'rAnkle'
   ];
 
   const MUSCLE_ANCHORS = {
-    chest:       { pos: [-0.092,  0.425,  0.114], norm: [-0.20, 0.0,  0.97] },
-    front_delts: { pos: [ 0.214,  0.478,  0.028], norm: [ 0.72, 0.1,  0.68] },
-    triceps:     { pos: [ 0.266,  0.345,  0.004], norm: [ 0.96, 0.0,  0.26] },
-    abs:         { pos: [-0.034,  0.228,  0.106], norm: [-0.15, 0.0,  0.98] },
-    quads:       { pos: [-0.114, -0.235,  0.092], norm: [-0.22, 0.0,  0.97] },
-    traps:       { pos: [-0.072,  0.495, -0.106], norm: [-0.25, 0.1, -0.96] },
-    lats:        { pos: [ 0.148,  0.355, -0.092], norm: [ 0.55, 0.0, -0.83] },
-    glutes:      { pos: [-0.082, -0.032, -0.130], norm: [-0.25, 0.0, -0.96] },
-    hamstrings:  { pos: [ 0.106, -0.255, -0.086], norm: [ 0.20, 0.0, -0.98] },
-    calves:      { pos: [-0.112, -0.585, -0.068], norm: [-0.20, 0.0, -0.98] }
+    upper_chest: { pos: [-0.075,  0.488,  0.095], norm: [-0.15, 0.2,  0.96] },
+    chest:       { pos: [-0.092,  0.422,  0.116], norm: [-0.20, 0.0,  0.97] },
+    front_delts: { pos: [ 0.205,  0.476,  0.044], norm: [ 0.65, 0.1,  0.75] },
+    side_delts:  { pos: [ 0.244,  0.468, -0.008], norm: [ 0.98, 0.1,  0.08] },
+    rear_delts:  { pos: [ 0.215,  0.472, -0.055], norm: [ 0.65, 0.1, -0.75] },
+    biceps:      { pos: [ 0.256,  0.335,  0.032], norm: [ 0.72, 0.0,  0.69] },
+    triceps:     { pos: [ 0.264,  0.342, -0.042], norm: [ 0.75, 0.0, -0.66] },
+    forearms:    { pos: [-0.296,  0.138,  0.020], norm: [-0.90, 0.0,  0.42] },
+    upper_abs:   { pos: [-0.034,  0.272,  0.108], norm: [-0.12, 0.0,  0.99] },
+    lower_abs:   { pos: [ 0.030,  0.145,  0.104], norm: [ 0.12, 0.0,  0.99] },
+    obliques:    { pos: [ 0.128,  0.185,  0.052], norm: [ 0.85, 0.0,  0.52] },
+    serratus:    { pos: [-0.132,  0.322,  0.068], norm: [-0.78, 0.0,  0.62] },
+    traps:       { pos: [-0.072,  0.525, -0.086], norm: [-0.25, 0.2, -0.94] },
+    mid_back:    { pos: [ 0.074,  0.405, -0.108], norm: [ 0.22, 0.0, -0.97] },
+    lats:        { pos: [ 0.155,  0.335, -0.088], norm: [ 0.58, 0.0, -0.81] },
+    lower_back:  { pos: [-0.045,  0.165, -0.098], norm: [-0.18, 0.0, -0.98] },
+    glutes:      { pos: [-0.082, -0.028, -0.132], norm: [-0.24, 0.0, -0.97] },
+    quads:       { pos: [-0.114, -0.235,  0.094], norm: [-0.22, 0.0,  0.97] },
+    hamstrings:  { pos: [ 0.106, -0.255, -0.088], norm: [ 0.20, 0.0, -0.98] },
+    calves:      { pos: [-0.112, -0.582, -0.070], norm: [-0.20, 0.0, -0.98] },
+  };
+
+  // Ideal coaching camera presets per exercise so EVERY movement is framed clearly!
+  const EXERCISE_CAMERA = {
+    idle:            { yaw: 0.16,  pitch: 0.05, dist: 2.74, targetY:  0.00 },
+    pushup:          { yaw: 0.92,  pitch: 0.20, dist: 2.75, targetY: -0.34 },
+    incline_pushup:  { yaw: 0.96,  pitch: 0.18, dist: 2.85, targetY: -0.22 },
+    diamond_pushup:  { yaw: 0.68,  pitch: 0.26, dist: 2.70, targetY: -0.34 },
+    pike_pushup:     { yaw: 1.02,  pitch: 0.16, dist: 2.85, targetY: -0.26 },
+    bench_dips:      { yaw: 0.95,  pitch: 0.18, dist: 2.85, targetY: -0.22 },
+    pullup:          { yaw: 0.36,  pitch: 0.06, dist: 3.18, targetY:  0.34 },
+    chinup:          { yaw: 0.32,  pitch: 0.06, dist: 3.18, targetY:  0.34 },
+    inverted_row:    { yaw: 1.08,  pitch: 0.18, dist: 2.95, targetY: -0.30 },
+    bicep_curl:      { yaw: 0.48,  pitch: 0.06, dist: 2.55, targetY:  0.14 },
+    lateral_raise:   { yaw: 0.24,  pitch: 0.06, dist: 2.75, targetY:  0.14 },
+    superman:        { yaw: 1.05,  pitch: 0.22, dist: 2.80, targetY: -0.52 },
+    squat:           { yaw: 0.72,  pitch: 0.10, dist: 2.80, targetY: -0.10 },
+    bulgarian_squat: { yaw: 0.98,  pitch: 0.12, dist: 2.90, targetY: -0.16 },
+    lunge:           { yaw: 0.96,  pitch: 0.10, dist: 2.95, targetY: -0.14 },
+    glute_bridge:    { yaw: 1.08,  pitch: 0.20, dist: 2.85, targetY: -0.48 },
+    calf_raise:      { yaw: 2.45,  pitch: 0.06, dist: 2.70, targetY: -0.22 },
+    plank:           { yaw: 1.02,  pitch: 0.18, dist: 2.75, targetY: -0.40 },
+    side_plank:      { yaw: 0.38,  pitch: 0.16, dist: 2.78, targetY: -0.38 },
+    leg_raise:       { yaw: 1.08,  pitch: 0.18, dist: 2.88, targetY: -0.42 },
+    burpee:          { yaw: 0.85,  pitch: 0.14, dist: 3.05, targetY: -0.12 },
   };
 
   function mat4Create() {
@@ -83,11 +123,7 @@
     const f = 1.0 / Math.tan(fovy / 2);
     const nf = 1 / (near - far);
     const m = new Float32Array(16);
-    m[0] = f / aspect;
-    m[5] = f;
-    m[10] = (far + near) * nf;
-    m[11] = -1;
-    m[14] = (2 * far * near) * nf;
+    m[0] = f / aspect; m[5] = f; m[10] = (far + near) * nf; m[11] = -1; m[14] = (2 * far * near) * nf;
     return m;
   }
 
@@ -95,14 +131,10 @@
     let zx = eye[0] - target[0], zy = eye[1] - target[1], zz = eye[2] - target[2];
     let len = Math.hypot(zx, zy, zz) || 1;
     zx /= len; zy /= len; zz /= len;
-    let xx = up[1] * zz - up[2] * zy;
-    let xy = up[2] * zx - up[0] * zz;
-    let xz = up[0] * zy - up[1] * zx;
+    let xx = up[1] * zz - up[2] * zy, xy = up[2] * zx - up[0] * zz, xz = up[0] * zy - up[1] * zx;
     len = Math.hypot(xx, xy, xz) || 1;
     xx /= len; xy /= len; xz /= len;
-    const yx = zy * xz - zz * xy;
-    const yy = zz * xx - zx * xz;
-    const yz = zx * xy - zy * xx;
+    const yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
     const m = new Float32Array(16);
     m[0] = xx; m[1] = yx; m[2] = zx; m[3] = 0;
     m[4] = xy; m[5] = yy; m[6] = zy; m[7] = 0;
@@ -121,10 +153,11 @@
     return out;
   }
 
+  // ---- Procedural Holographic Props (Scanner Ring, Overhead Bar, Low Row Bar, Plyo Bench, Mana Particles) ----
   function buildFloorRing() {
     const pos = [], idx = [];
-    const segs = 64;
-    const bands = [[0.44, 0.456], [0.58, 0.592], [0.24, 0.250]];
+    const segs = 72;
+    const bands = [[0.46, 0.478], [0.62, 0.634], [0.26, 0.270], [0.76, 0.768]];
     let vOff = 0;
     for (const [rIn, rOut] of bands) {
       for (let i = 0; i <= segs; i++) {
@@ -141,13 +174,13 @@
     return { positions: new Float32Array(pos), indices: new Uint16Array(idx) };
   }
 
-  function buildPullupBar() {
+  function buildBar(yc, zc, halfW, rad) {
     const pos = [], idx = [];
-    const segs = 12, rad = 0.020, x0 = -0.62, x1 = 0.62, yc = 1.24, zc = 0.02;
+    const segs = 12;
     for (let i = 0; i <= segs; i++) {
       const a = (i / segs) * Math.PI * 2;
-      pos.push(x0, yc + Math.cos(a) * rad, zc + Math.sin(a) * rad);
-      pos.push(x1, yc + Math.cos(a) * rad, zc + Math.sin(a) * rad);
+      pos.push(-halfW, yc + Math.cos(a) * rad, zc + Math.sin(a) * rad);
+      pos.push( halfW, yc + Math.cos(a) * rad, zc + Math.sin(a) * rad);
     }
     for (let i = 0; i < segs; i++) {
       const a = i * 2;
@@ -156,88 +189,471 @@
     return { positions: new Float32Array(pos), indices: new Uint16Array(idx) };
   }
 
+  function buildBox(cx, cy, cz, wx, hy, dz) {
+    const x0 = cx - wx * 0.5, x1 = cx + wx * 0.5;
+    const y0 = cy - hy * 0.5, y1 = cy + hy * 0.5;
+    const z0 = cz - dz * 0.5, z1 = cz + dz * 0.5;
+    const pos = new Float32Array([
+      x0,y0,z1, x1,y0,z1, x1,y1,z1, x0,y1,z1, // front
+      x1,y0,z0, x0,y0,z0, x0,y1,z0, x1,y1,z0, // back
+      x0,y1,z1, x1,y1,z1, x1,y1,z0, x0,y1,z0, // top
+      x0,y0,z0, x1,y0,z0, x1,y0,z1, x0,y0,z1, // bottom
+      x1,y0,z1, x1,y0,z0, x1,y1,z0, x1,y1,z1, // right
+      x0,y0,z0, x0,y0,z1, x0,y1,z1, x0,y1,z0, // left
+    ]);
+    const idx = new Uint16Array([
+       0, 1, 2,  0, 2, 3,
+       4, 5, 6,  4, 6, 7,
+       8, 9,10,  8,10,11,
+      12,13,14, 12,14,15,
+      16,17,18, 16,18,19,
+      20,21,22, 20,22,23,
+    ]);
+    return { positions: pos, indices: idx };
+  }
+
+  function buildManaParticles() {
+    const count = 48;
+    const seed = new Float32Array(count * 4);
+    for (let i = 0; i < count; i++) {
+      const a = (i * 2.39996) % (Math.PI * 2);
+      const r = 0.28 + ((i * 37) % 100) / 100 * 0.42;
+      const yOff = ((i * 53) % 100) / 100;
+      const spd = 0.14 + ((i * 19) % 100) / 100 * 0.20;
+      seed[i * 4]     = Math.cos(a) * r;
+      seed[i * 4 + 1] = yOff;
+      seed[i * 4 + 2] = Math.sin(a) * r;
+      seed[i * 4 + 3] = spd;
+    }
+    return { data: seed, count };
+  }
+
+  // ---- 18 BIOMECHANICALLY ACCURATE FULL-BODY EXERCISE KINEMATICS ----
   function computeSkinMatrices(bindJoints, exercise, phase) {
     const rot = {};
     BONE_NAMES.forEach((b) => { rot[b] = [0, 0, 0]; });
     let rootT = [0, 0, 0];
     let rootR = [0, 0, 0];
     let activeGlowBoost = {};
+    let propSpec = null; // { type: 'bar'|'low_bar'|'bench', model }
+    let floorY = -0.90;
+
+    const k = 0.5 - 0.5 * Math.cos(phase * 2.15);
 
     if (exercise === 'idle') {
-      const breath = Math.sin(phase * 1.7) * 0.012;
+      const breath = Math.sin(phase * 1.65) * 0.012;
       rot.torso = [-0.015 + breath * 0.5, 0, 0];
-      rot.head = [0, Math.sin(phase * 0.6) * 0.05, 0];
+      rot.head = [0, Math.sin(phase * 0.55) * 0.045, 0];
       rot.lShoulder = [0, 0, breath * 0.8];
       rot.rShoulder = [0, 0, -breath * 0.8];
+
     } else if (exercise === 'pushup') {
-      const k = 0.5 - 0.5 * Math.cos(phase * 2.3);
-      rootT = [0, -0.28 - k * 0.22, -0.05];
-      rootR = [1.48 + k * 0.11, 0, 0];
+      // Standard / Tempo / Knuckle Push-Ups — clean straight plank pressing on floor
+      floorY = -0.62;
+      rootT = [0, -0.32 - k * 0.21, -0.05];
+      rootR = [1.46 + k * 0.12, 0, 0];
       rot.head = [-0.42, 0, 0];
-      rot.lShoulder = [-1.42 + k * 0.68, 0, 0.05 + k * 0.58];
-      rot.rShoulder = [-1.42 + k * 0.68, 0, -(0.05 + k * 0.58)];
-      rot.lElbow = [-0.10 - k * 1.48, 0, -k * 0.30];
-      rot.rElbow = [-0.10 - k * 1.48, 0, k * 0.30];
+      rot.lShoulder = [-1.42 + k * 0.68, 0,  0.06 + k * 0.54];
+      rot.rShoulder = [-1.42 + k * 0.68, 0, -(0.06 + k * 0.54)];
+      rot.lElbow = [-0.10 - k * 1.48, 0, -k * 0.28];
+      rot.rElbow = [-0.10 - k * 1.48, 0,  k * 0.28];
+      rot.lAnkle = [-0.85, 0, 0];
+      rot.rAnkle = [-0.85, 0, 0];
       activeGlowBoost = {
-        chest: 0.55 + k * 0.95,
-        triceps: 0.45 + k * 0.88,
-        front_delts: 0.42 + k * 0.68,
-        abs: 0.35 + k * 0.35
+        chest: 0.60 + k * 0.95, upper_chest: 0.42 + k * 0.65,
+        triceps: 0.48 + k * 0.88, front_delts: 0.45 + k * 0.70,
+        serratus: 0.35 + k * 0.50, upper_abs: 0.32 + k * 0.30, lower_abs: 0.25 + k * 0.25,
       };
-    } else if (exercise === 'squat') {
-      const raw = 0.5 - 0.5 * Math.cos(phase * 1.9);
-      const k = Math.pow(raw, 0.72);
-      rootT = [0, -k * 0.45, -k * 0.15];
-      rot.torso = [k * 0.46, 0, 0];
-      rot.head = [-k * 0.28, 0, 0];
-      rot.lHip = [-k * 1.66, 0, 0.05 + k * 0.16];
-      rot.rHip = [-k * 1.66, 0, -(0.05 + k * 0.16)];
-      rot.lKnee = [k * 1.88, 0, -k * 0.08];
-      rot.rKnee = [k * 1.88, 0, k * 0.08];
-      rot.lShoulder = [-k * 1.45, 0, -0.10];
-      rot.rShoulder = [-k * 1.45, 0, 0.10];
+
+    } else if (exercise === 'incline_pushup') {
+      // Incline Push-Ups — hands elevated on glowing plyo bench (~35° torso inclination!)
+      floorY = -0.78;
+      rootT = [0, -0.18 - k * 0.18, -0.12 + k * 0.08];
+      rootR = [1.02 + k * 0.14, 0, 0];
+      rot.head = [-0.28, 0, 0];
+      rot.lShoulder = [-1.05 + k * 0.62, 0,  0.08 + k * 0.48];
+      rot.rShoulder = [-1.05 + k * 0.62, 0, -(0.08 + k * 0.48)];
+      rot.lElbow = [-0.08 - k * 1.38, 0, -k * 0.22];
+      rot.rElbow = [-0.08 - k * 1.38, 0,  k * 0.22];
+      rot.lAnkle = [-0.55, 0, 0];
+      rot.rAnkle = [-0.55, 0, 0];
+      propSpec = { type: 'bench', tx: 0, ty: -0.58, tz: 0.52 };
       activeGlowBoost = {
-        quads: 0.55 + k * 0.95,
-        glutes: 0.50 + k * 0.90,
-        hamstrings: 0.35 + k * 0.55,
-        abs: 0.28 + k * 0.32,
-        calves: 0.22 + k * 0.28
+        chest: 0.58 + k * 0.90, front_delts: 0.42 + k * 0.65,
+        triceps: 0.44 + k * 0.80, serratus: 0.32 + k * 0.42, upper_abs: 0.28 + k * 0.25,
       };
+
+    } else if (exercise === 'diamond_pushup') {
+      // Diamond / Close-Grip Push-Ups — hands tucked close under sternum, elbows tight to ribs!
+      floorY = -0.62;
+      rootT = [0, -0.32 - k * 0.20, -0.05];
+      rootR = [1.46 + k * 0.11, 0, 0];
+      rot.head = [-0.42, 0, 0];
+      rot.lShoulder = [-1.45 + k * 0.74, 0, -0.22 + k * 0.24];
+      rot.rShoulder = [-1.45 + k * 0.74, 0,  0.22 - k * 0.24];
+      rot.lElbow = [-0.14 - k * 1.56, 0, -0.18];
+      rot.rElbow = [-0.14 - k * 1.56, 0,  0.18];
+      rot.lAnkle = [-0.85, 0, 0];
+      rot.rAnkle = [-0.85, 0, 0];
+      activeGlowBoost = {
+        triceps: 0.68 + k * 0.98, chest: 0.56 + k * 0.90,
+        upper_chest: 0.48 + k * 0.75, front_delts: 0.46 + k * 0.68, serratus: 0.36 + k * 0.45,
+      };
+
+    } else if (exercise === 'pike_pushup') {
+      // Pike Push-Ups — distinct inverted V-pike! Hips high, head dipping forward between hands!
+      floorY = -0.78;
+      rootT = [0, -0.02 - k * 0.08, -0.04 + k * 0.08];
+      rootR = [2.22 + k * 0.18, 0, 0]; // steeply pitched torso downward
+      rot.head = [-0.30, 0, 0];
+      // Legs form clean inverted V back to floor!
+      rot.lHip = [-1.62 - k * 0.16, 0,  0.04];
+      rot.rHip = [-1.62 - k * 0.16, 0, -0.04];
+      rot.lKnee = [0.10, 0, 0];
+      rot.rKnee = [0.10, 0, 0];
+      rot.lAnkle = [-0.35, 0, 0];
+      rot.rAnkle = [-0.35, 0, 0];
+      // Arms overhead pressing vertically toward floor
+      rot.lShoulder = [-2.52 + k * 0.85, 0,  0.14 + k * 0.52];
+      rot.rShoulder = [-2.52 + k * 0.85, 0, -(0.14 + k * 0.52)];
+      rot.lElbow = [-0.14 - k * 1.55, 0, -k * 0.25];
+      rot.rElbow = [-0.14 - k * 1.55, 0,  k * 0.25];
+      activeGlowBoost = {
+        front_delts: 0.70 + k * 0.98, side_delts: 0.58 + k * 0.88,
+        upper_chest: 0.50 + k * 0.78, triceps: 0.52 + k * 0.85,
+        traps: 0.42 + k * 0.65, serratus: 0.35 + k * 0.45,
+      };
+
+    } else if (exercise === 'bench_dips') {
+      // Bench / Tricep Dips — hands gripping bench BEHIND hips, legs forward, vertical dip!
+      floorY = -0.82;
+      rootT = [0, -0.14 - k * 0.24, 0.12];
+      rootR = [0.10 + k * 0.08, 0, 0];
+      rot.head = [0.06, 0, 0];
+      rot.lHip = [-1.22 - k * 0.24, 0,  0.03];
+      rot.rHip = [-1.22 - k * 0.24, 0, -0.03];
+      rot.lKnee = [0.58 + k * 0.22, 0, 0];
+      rot.rKnee = [0.58 + k * 0.22, 0, 0];
+      rot.lShoulder = [0.46 + k * 0.68, 0,  0.08];
+      rot.rShoulder = [0.46 + k * 0.68, 0, -0.08];
+      rot.lElbow = [-0.16 - k * 1.36, 0, 0];
+      rot.rElbow = [-0.16 - k * 1.36, 0, 0];
+      propSpec = { type: 'bench', tx: 0, ty: -0.60, tz: -0.34 };
+      activeGlowBoost = {
+        triceps: 0.72 + k * 0.98, front_delts: 0.48 + k * 0.72,
+        chest: 0.40 + k * 0.62, upper_chest: 0.30 + k * 0.45,
+      };
+
     } else if (exercise === 'pullup') {
-      const k = 0.5 - 0.5 * Math.cos(phase * 1.9);
+      // Wide-Grip Pull-Ups — overhead bar, wide elbows driving down to ribs!
+      floorY = -0.96;
       rootT = [0, -0.10 + k * 0.42, 0.02];
-      rot.torso = [-0.06 - k * 0.10, 0, 0];
+      rot.torso = [-0.06 - k * 0.12, 0, 0];
       rot.head = [-0.14 + k * 0.10, 0, 0];
-      rot.lShoulder = [-2.96 + k * 1.92, 0, 0.05 + k * 0.82];
-      rot.rShoulder = [-2.96 + k * 1.92, 0, -(0.05 + k * 0.82)];
-      rot.lElbow = [-0.10 - k * 1.92, 0, -k * 0.38];
-      rot.rElbow = [-0.10 - k * 1.92, 0, k * 0.38];
+      rot.lShoulder = [-2.94 + k * 1.88, 0,  0.10 + k * 0.84];
+      rot.rShoulder = [-2.94 + k * 1.88, 0, -(0.10 + k * 0.84)];
+      rot.lElbow = [-0.10 - k * 1.90, 0, -k * 0.38];
+      rot.rElbow = [-0.10 - k * 1.90, 0,  k * 0.38];
       rot.lHip = [-0.10 - k * 0.10, 0, 0];
       rot.rHip = [-0.10 - k * 0.10, 0, 0];
-      rot.lKnee = [0.28 + k * 0.26, 0, 0];
-      rot.rKnee = [0.28 + k * 0.26, 0, 0];
+      rot.lKnee = [0.32 + k * 0.24, 0, 0];
+      rot.rKnee = [0.32 + k * 0.24, 0, 0];
+      propSpec = { type: 'bar' };
       activeGlowBoost = {
-        lats: 0.55 + k * 0.95,
-        biceps: 0.50 + k * 0.85,
-        traps: 0.40 + k * 0.72,
-        forearms: 0.38 + k * 0.55,
-        abs: 0.28 + k * 0.30
+        lats: 0.66 + k * 0.98, mid_back: 0.56 + k * 0.88,
+        traps: 0.48 + k * 0.76, rear_delts: 0.46 + k * 0.74,
+        biceps: 0.50 + k * 0.82, forearms: 0.44 + k * 0.62,
       };
+
+    } else if (exercise === 'chinup') {
+      // Supinated Chin-Ups — narrower grip, elbows driving straight forward-down for peak biceps!
+      floorY = -0.96;
+      rootT = [0, -0.10 + k * 0.42, 0.02];
+      rot.torso = [-0.04 - k * 0.08, 0, 0];
+      rot.head = [-0.10 + k * 0.08, 0, 0];
+      rot.lShoulder = [-2.96 + k * 2.15, 0,  0.02 + k * 0.22];
+      rot.rShoulder = [-2.96 + k * 2.15, 0, -(0.02 + k * 0.22)];
+      rot.lElbow = [-0.14 - k * 2.02, 0, -k * 0.10];
+      rot.rElbow = [-0.14 - k * 2.02, 0,  k * 0.10];
+      rot.lHip = [-0.16 - k * 0.12, 0, 0];
+      rot.rHip = [-0.16 - k * 0.12, 0, 0];
+      rot.lKnee = [0.28 + k * 0.22, 0, 0];
+      rot.rKnee = [0.28 + k * 0.22, 0, 0];
+      propSpec = { type: 'bar' };
+      activeGlowBoost = {
+        biceps: 0.72 + k * 0.98, forearms: 0.55 + k * 0.80,
+        lats: 0.58 + k * 0.88, mid_back: 0.45 + k * 0.68, upper_abs: 0.32 + k * 0.38,
+      };
+
+    } else if (exercise === 'inverted_row') {
+      // Inverted / Australian Rows — hanging SUPINE underneath low bar, pulling chest UP to bar!
+      floorY = -0.78;
+      rootT = [0, -0.44 + k * 0.25, 0.04 + k * 0.08];
+      rootR = [-1.08 + k * 0.14, 0, 0]; // supine angled under bar (face UP!)
+      rot.head = [0.22, 0, 0];
+      rot.lShoulder = [-1.42 + k * 1.15, 0,  0.14 + k * 0.36];
+      rot.rShoulder = [-1.42 + k * 1.15, 0, -(0.14 + k * 0.36)];
+      rot.lElbow = [-0.10 - k * 1.52, 0, -k * 0.16];
+      rot.rElbow = [-0.10 - k * 1.52, 0,  k * 0.16];
+      rot.lAnkle = [-0.30, 0, 0];
+      rot.rAnkle = [-0.30, 0, 0];
+      propSpec = { type: 'low_bar' };
+      activeGlowBoost = {
+        mid_back: 0.68 + k * 0.98, lats: 0.60 + k * 0.92,
+        rear_delts: 0.56 + k * 0.88, traps: 0.50 + k * 0.78,
+        biceps: 0.46 + k * 0.72, forearms: 0.42 + k * 0.58,
+      };
+
+    } else if (exercise === 'bicep_curl') {
+      // Strict Standing Bicep Curls — elbows pinned tightly at ribs, pure forearm flexion!
+      floorY = -0.90;
+      const kc = Math.pow(k, 0.85);
+      rot.torso = [-0.03 + kc * 0.03, 0, 0];
+      rot.lShoulder = [-0.08 - kc * 0.08, 0,  0.04];
+      rot.rShoulder = [-0.08 - kc * 0.08, 0, -0.04];
+      rot.lElbow = [-0.14 - kc * 2.15, 0, 0];
+      rot.rElbow = [-0.14 - kc * 2.15, 0, 0];
+      activeGlowBoost = {
+        biceps: 0.72 + kc * 0.98, forearms: 0.52 + kc * 0.78, front_delts: 0.22 + kc * 0.22,
+      };
+
+    } else if (exercise === 'lateral_raise') {
+      // Standing Lateral Raises — arms sweeping cleanly out sideways to 90° T-pose!
+      floorY = -0.90;
+      const kl = Math.pow(k, 0.82);
+      rot.torso = [0.05, 0, 0];
+      rot.lShoulder = [-0.08, 0,  0.10 + kl * 1.38];
+      rot.rShoulder = [-0.08, 0, -(0.10 + kl * 1.38)];
+      rot.lElbow = [-0.22, 0, 0];
+      rot.rElbow = [-0.22, 0, 0];
+      activeGlowBoost = {
+        side_delts: 0.72 + kl * 0.98, traps: 0.48 + kl * 0.72,
+        front_delts: 0.38 + kl * 0.52, rear_delts: 0.35 + kl * 0.48,
+      };
+
+    } else if (exercise === 'superman') {
+      // Superman Back Extensions — prone face-down on floor, arching chest/arms & legs UP!
+      floorY = -0.78;
+      const ks = Math.pow(k, 0.80);
+      rootT = [0, -0.66, 0];
+      rootR = [1.56, 0, 0]; // flat prone on floor
+      rot.torso = [-ks * 0.42, 0, 0];
+      rot.head = [-0.22 - ks * 0.28, 0, 0];
+      rot.lShoulder = [-2.88 - ks * 0.14, 0,  0.14];
+      rot.rShoulder = [-2.88 - ks * 0.14, 0, -0.14];
+      rot.lElbow = [-0.12, 0, 0];
+      rot.rElbow = [-0.12, 0, 0];
+      rot.lHip = [0.04 + ks * 0.38, 0,  0.04];
+      rot.rHip = [0.04 + ks * 0.38, 0, -0.04];
+      rot.lKnee = [0.06, 0, 0];
+      rot.rKnee = [0.06, 0, 0];
+      activeGlowBoost = {
+        lower_back: 0.72 + ks * 0.98, glutes: 0.62 + ks * 0.92,
+        mid_back: 0.50 + ks * 0.78, rear_delts: 0.46 + ks * 0.72, hamstrings: 0.42 + ks * 0.65,
+      };
+
+    } else if (exercise === 'squat') {
+      // Bodyweight / Box Squats — deep below-parallel hip hinge & knee track!
+      floorY = -0.90;
+      const ks = Math.pow(0.5 - 0.5 * Math.cos(phase * 1.9), 0.74);
+      rootT = [0, -ks * 0.45, -ks * 0.14];
+      rot.torso = [ks * 0.44, 0, 0];
+      rot.head = [-ks * 0.28, 0, 0];
+      rot.lHip = [-ks * 1.66, 0,  0.05 + ks * 0.16];
+      rot.rHip = [-ks * 1.66, 0, -(0.05 + ks * 0.16)];
+      rot.lKnee = [ks * 1.88, 0, -ks * 0.08];
+      rot.rKnee = [ks * 1.88, 0,  ks * 0.08];
+      rot.lAnkle = [-ks * 0.28, 0, 0];
+      rot.rAnkle = [-ks * 0.28, 0, 0];
+      rot.lShoulder = [-ks * 1.42, 0, -0.10];
+      rot.rShoulder = [-ks * 1.42, 0,  0.10];
+      activeGlowBoost = {
+        quads: 0.62 + ks * 0.98, glutes: 0.56 + ks * 0.92,
+        hamstrings: 0.40 + ks * 0.62, calves: 0.30 + ks * 0.42,
+        lower_back: 0.30 + ks * 0.36, upper_abs: 0.26 + ks * 0.28,
+      };
+
+    } else if (exercise === 'bulgarian_squat') {
+      // Bulgarian Split Squats — rear foot elevated on holographic bench, deep single-leg drop!
+      floorY = -0.90;
+      const kb = Math.pow(k, 0.80);
+      rootT = [0, -0.06 - kb * 0.36, 0.04];
+      rot.torso = [0.10 + kb * 0.18, 0, 0];
+      rot.head = [-0.08 - kb * 0.12, 0, 0];
+      // Front leg (left): steps forward and drops to 90°
+      rot.lHip = [-0.34 - kb * 1.24, 0, 0.04];
+      rot.lKnee = [0.24 + kb * 1.38, 0, 0];
+      rot.lAnkle = [-0.10 - kb * 0.18, 0, 0];
+      // Rear leg (right): back onto elevated bench!
+      rot.rHip = [0.44 + kb * 0.18, 0, -0.04];
+      rot.rKnee = [0.58 + kb * 0.78, 0, 0];
+      rot.rAnkle = [0.55, 0, 0];
+      // Counterbalance arms on hips/forward
+      rot.lShoulder = [-0.32 - kb * 0.55, 0,  0.14];
+      rot.rShoulder = [-0.32 - kb * 0.55, 0, -0.14];
+      rot.lElbow = [-0.75, 0, 0];
+      rot.rElbow = [-0.75, 0, 0];
+      propSpec = { type: 'bench', tx: -0.12, ty: -0.68, tz: -0.52 };
+      activeGlowBoost = {
+        quads: 0.68 + kb * 0.98, glutes: 0.64 + kb * 0.95,
+        hamstrings: 0.46 + kb * 0.72, calves: 0.36 + kb * 0.52, obliques: 0.32 + kb * 0.38,
+      };
+
+    } else if (exercise === 'lunge') {
+      // Alternating Forward Lunges — clean alternating Left & Right 90°/90° split strides!
+      floorY = -0.90;
+      const s = Math.sin(phase * 1.45);
+      const kl = Math.max(0, s);   // left leg forward
+      const kr = Math.max(0, -s);  // right leg forward
+      const depth = Math.max(kl, kr);
+      rootT = [0, -depth * 0.34, 0];
+      rot.torso = [depth * 0.12, 0, 0];
+      rot.lHip = [-kl * 1.35 + kr * 0.42, 0, 0.03];
+      rot.lKnee = [kl * 1.42 + kr * 1.38, 0, 0];
+      rot.rHip = [-kr * 1.35 + kl * 0.42, 0, -0.03];
+      rot.rKnee = [kr * 1.42 + kl * 1.38, 0, 0];
+      rot.lShoulder = [-kr * 0.55 + kl * 0.25, 0,  0.10];
+      rot.rShoulder = [-kl * 0.55 + kr * 0.25, 0, -0.10];
+      rot.lElbow = [-0.65, 0, 0];
+      rot.rElbow = [-0.65, 0, 0];
+      activeGlowBoost = {
+        quads: 0.64 + depth * 0.96, glutes: 0.60 + depth * 0.92,
+        hamstrings: 0.44 + depth * 0.68, calves: 0.38 + depth * 0.55,
+      };
+
+    } else if (exercise === 'glute_bridge') {
+      // Glute Bridges — lying SUPINE flat on back, knees bent, driving pelvis UP into full extension!
+      floorY = -0.78;
+      const kg = Math.pow(k, 0.78);
+      rootT = [0, -0.66 + kg * 0.24, -0.04];
+      rootR = [-1.54 + kg * 0.36, 0, 0]; // shoulders anchored, pelvis lifts upward!
+      rot.head = [0.22 - kg * 0.16, 0, 0];
+      rot.lHip = [-1.22 + kg * 0.88, 0,  0.04];
+      rot.rHip = [-1.22 + kg * 0.88, 0, -0.04];
+      rot.lKnee = [2.18 - kg * 0.54, 0, 0];
+      rot.rKnee = [2.18 - kg * 0.54, 0, 0];
+      rot.lAnkle = [0.55, 0, 0];
+      rot.rAnkle = [0.55, 0, 0];
+      rot.lShoulder = [0.06, 0,  0.16];
+      rot.rShoulder = [0.06, 0, -0.16];
+      activeGlowBoost = {
+        glutes: 0.74 + kg * 0.98, hamstrings: 0.62 + kg * 0.90,
+        lower_back: 0.48 + kg * 0.72, lower_abs: 0.35 + kg * 0.42,
+      };
+
+    } else if (exercise === 'calf_raise') {
+      // Standing Calf Raises — smooth controlled plantar flexion rising high onto tiptoes!
+      floorY = -0.90;
+      const kc = Math.pow(0.5 - 0.5 * Math.cos(phase * 2.4), 0.72);
+      rootT = [0, kc * 0.115, 0];
+      rot.lAnkle = [kc * 0.62, 0, 0];
+      rot.rAnkle = [kc * 0.62, 0, 0];
+      rot.lShoulder = [0, 0,  0.08 + kc * 0.06];
+      rot.rShoulder = [0, 0, -(0.08 + kc * 0.06)];
+      activeGlowBoost = {
+        calves: 0.72 + kc * 0.98, hamstrings: 0.20 + kc * 0.22,
+      };
+
     } else if (exercise === 'plank') {
-      const pulse = 0.5 + 0.5 * Math.sin(phase * 2.8);
-      rootT = [0, -0.34 + pulse * 0.01, -0.05];
+      // Hollow Forearm Plank — prone isometric hold on elbows & forearms!
+      floorY = -0.62;
+      const pulse = 0.5 + 0.5 * Math.sin(phase * 2.6);
+      rootT = [0, -0.36 + pulse * 0.012, -0.05];
       rootR = [1.50, 0, 0];
       rot.head = [-0.28, 0, 0];
       rot.lShoulder = [-1.46, 0, -0.08];
-      rot.rShoulder = [-1.46, 0, 0.08];
+      rot.rShoulder = [-1.46, 0,  0.08];
       rot.lElbow = [-1.52, 0, 0];
       rot.rElbow = [-1.52, 0, 0];
+      rot.lAnkle = [-0.85, 0, 0];
+      rot.rAnkle = [-0.85, 0, 0];
       activeGlowBoost = {
-        abs: 0.85 + pulse * 0.55,
-        obliques: 0.65 + pulse * 0.45,
-        front_delts: 0.42 + pulse * 0.28,
-        glutes: 0.45 + pulse * 0.25,
-        lower_back: 0.38 + pulse * 0.22
+        upper_abs: 0.85 + pulse * 0.55, lower_abs: 0.82 + pulse * 0.52,
+        obliques: 0.70 + pulse * 0.45, serratus: 0.58 + pulse * 0.38,
+        front_delts: 0.44 + pulse * 0.28, lower_back: 0.46 + pulse * 0.28, glutes: 0.44 + pulse * 0.26,
+      };
+
+    } else if (exercise === 'side_plank') {
+      // Side Plank — rotated 90° onto right forearm & stacked feet, left arm skyward!
+      floorY = -0.68;
+      const pulse = 0.5 + 0.5 * Math.sin(phase * 2.4);
+      rootT = [0, -0.40 + pulse * 0.025, 0];
+      rootR = [0, 0, -1.26]; // sideways horizontal plank!
+      rot.head = [0, 0, 0.16];
+      rot.rShoulder = [0, 0, -1.42]; // supporting arm straight down to floor
+      rot.rElbow = [-1.45, 0, 0];
+      rot.lShoulder = [0, 0,  1.58]; // top arm extended straight up skyward!
+      rot.lElbow = [-0.08, 0, 0];
+      activeGlowBoost = {
+        obliques: 0.86 + pulse * 0.55, serratus: 0.68 + pulse * 0.45,
+        side_delts: 0.60 + pulse * 0.40, lower_abs: 0.56 + pulse * 0.35,
+        glutes: 0.48 + pulse * 0.30, lower_back: 0.44 + pulse * 0.28,
+      };
+
+    } else if (exercise === 'leg_raise') {
+      // Lying Leg Raises — flat supine on back, lifting straight legs up to 90° vertical!
+      floorY = -0.78;
+      const klr = Math.pow(k, 0.82);
+      rootT = [0, -0.68, 0];
+      rootR = [-1.56, 0, 0]; // flat supine on floor
+      rot.head = [0.24, 0, 0];
+      rot.lHip = [-0.14 - klr * 1.42, 0,  0.02];
+      rot.rHip = [-0.14 - klr * 1.42, 0, -0.02];
+      rot.lKnee = [0.08, 0, 0];
+      rot.rKnee = [0.08, 0, 0];
+      rot.lShoulder = [0.06, 0,  0.16];
+      rot.rShoulder = [0.06, 0, -0.16];
+      activeGlowBoost = {
+        lower_abs: 0.78 + klr * 0.98, upper_abs: 0.60 + klr * 0.82,
+        obliques: 0.48 + klr * 0.64, quads: 0.38 + klr * 0.52,
+      };
+
+    } else if (exercise === 'burpee') {
+      // Authentic 4-phase Burpee cycle: Squat -> Plank/Push-up -> Squat -> Explosive Jump!
+      floorY = -0.90;
+      const cyc = ((phase * 0.32) % 1 + 1) % 1;
+      let jumpGlow = 0, pushGlow = 0;
+      if (cyc < 0.25) {
+        // Stand -> Deep Squat hands down
+        const t = cyc / 0.25;
+        rootT = [0, -t * 0.46, -t * 0.12];
+        rot.torso = [t * 0.75, 0, 0];
+        rot.lHip = [-t * 1.75, 0, 0.08]; rot.rHip = [-t * 1.75, 0, -0.08];
+        rot.lKnee = [t * 1.95, 0, 0]; rot.rKnee = [t * 1.95, 0, 0];
+        rot.lShoulder = [-t * 1.2, 0, 0.1]; rot.rShoulder = [-t * 1.2, 0, -0.1];
+      } else if (cyc < 0.62) {
+        // Kick back into horizontal plank + quick chest dip!
+        const t = (cyc - 0.25) / 0.37;
+        const dip = Math.sin(t * Math.PI);
+        pushGlow = dip;
+        rootT = [0, -0.58 - dip * 0.14, -0.04];
+        rootR = [1.48 + dip * 0.10, 0, 0];
+        rot.head = [-0.38, 0, 0];
+        rot.lShoulder = [-1.42 + dip * 0.62, 0,  0.08 + dip * 0.48];
+        rot.rShoulder = [-1.42 + dip * 0.62, 0, -(0.08 + dip * 0.48)];
+        rot.lElbow = [-0.12 - dip * 1.38, 0, 0]; rot.rElbow = [-0.12 - dip * 1.38, 0, 0];
+      } else if (cyc < 0.80) {
+        // Snap feet back into deep squat
+        const t = 1 - (cyc - 0.62) / 0.18;
+        rootT = [0, -t * 0.44, -t * 0.10];
+        rot.torso = [t * 0.55, 0, 0];
+        rot.lHip = [-t * 1.55, 0, 0.06]; rot.rHip = [-t * 1.55, 0, -0.06];
+        rot.lKnee = [t * 1.75, 0, 0]; rot.rKnee = [t * 1.75, 0, 0];
+        rot.lShoulder = [-t * 1.1, 0, 0.1]; rot.rShoulder = [-t * 1.1, 0, -0.1];
+      } else {
+        // Explosive vertical jump with arms overhead!
+        const t = (cyc - 0.80) / 0.20;
+        const j = Math.sin(t * Math.PI);
+        jumpGlow = j;
+        rootT = [0, j * 0.30, 0];
+        rot.lShoulder = [-j * 2.85, 0,  j * 0.16];
+        rot.rShoulder = [-j * 2.85, 0, -j * 0.16];
+        rot.lAnkle = [j * 0.45, 0, 0]; rot.rAnkle = [j * 0.45, 0, 0];
+      }
+      activeGlowBoost = {
+        quads: 0.52 + jumpGlow * 0.90, glutes: 0.48 + jumpGlow * 0.85, calves: 0.45 + jumpGlow * 0.90,
+        chest: 0.45 + pushGlow * 0.90, triceps: 0.42 + pushGlow * 0.80, front_delts: 0.48 + Math.max(jumpGlow, pushGlow) * 0.70,
+        upper_abs: 0.45 + 0.30,
       };
     }
 
@@ -245,8 +661,8 @@
       pelvis: null, torso: 'pelvis', head: 'torso',
       lShoulder: 'torso', lElbow: 'lShoulder',
       rShoulder: 'torso', rElbow: 'rShoulder',
-      lHip: 'pelvis', lKnee: 'lHip',
-      rHip: 'pelvis', rKnee: 'rHip'
+      lHip: 'pelvis', lKnee: 'lHip', lAnkle: 'lKnee',
+      rHip: 'pelvis', rKnee: 'rHip', rAnkle: 'rKnee',
     };
 
     const pose = {};
@@ -257,28 +673,25 @@
       const bj = bindJoints[name];
       const r = rot[name];
       if (!pName) {
-        const local = mat4FromTRS(bj[0], bj[1], bj[2], r[0], r[1], r[2]);
-        pose[name] = mat4Multiply(mat4Create(), rootM, local);
+        pose[name] = mat4Multiply(mat4Create(), rootM, mat4FromTRS(bj[0], bj[1], bj[2], r[0], r[1], r[2]));
       } else {
         const pbj = bindJoints[pName];
-        const local = mat4FromTRS(bj[0] - pbj[0], bj[1] - pbj[1], bj[2] - pbj[2], r[0], r[1], r[2]);
-        pose[name] = mat4Multiply(mat4Create(), pose[pName], local);
+        pose[name] = mat4Multiply(mat4Create(), pose[pName], mat4FromTRS(bj[0] - pbj[0], bj[1] - pbj[1], bj[2] - pbj[2], r[0], r[1], r[2]));
       }
     }
 
-    const skinFlat = new Float32Array(11 * 16);
+    const skinFlat = new Float32Array(13 * 16);
     for (let i = 0; i < BONE_NAMES.length; i++) {
       const name = BONE_NAMES[i];
       const bj = bindJoints[name];
-      const invBind = mat4FromTRS(-bj[0], -bj[1], -bj[2], 0, 0, 0);
-      const sm = mat4Multiply(mat4Create(), pose[name], invBind);
+      const sm = mat4Multiply(mat4Create(), pose[name], mat4FromTRS(-bj[0], -bj[1], -bj[2], 0, 0, 0));
       skinFlat.set(sm, i * 16);
     }
 
-    return { skinFlat, activeGlowBoost };
+    return { skinFlat, activeGlowBoost, propSpec, floorY };
   }
 
-  // ---- WebGL Shaders (Athletic Compression Shirt + Shorts + Real User Photo UV Projection + Holographic Muscle Glow) ----
+  // ---- CINEMA SOLO LEVELING HOLOGRAPHIC SHADERS (20 Muscles + 13 Bones + Biometric Fiber Glow!) ----
   const VS_SCULPT = `
     attribute vec3 aPos;
     attribute vec3 aNorm;
@@ -286,29 +699,30 @@
     attribute vec4 aSkin;
 
     uniform mat4 uViewProj;
-    uniform mat4 uBones[11];
+    uniform mat4 uBones[13];
     uniform vec4 uMorph;
 
     varying vec3 vWorldPos;
     varying vec3 vBindPos;
-    varying vec3 vBindNorm;
     varying vec3 vNormal;
     varying float vMuscleId;
     varying float vMuscleMask;
     varying float vFiber;
 
     mat4 getBone(int idx) {
-      if (idx == 0) return uBones[0];
-      if (idx == 1) return uBones[1];
-      if (idx == 2) return uBones[2];
-      if (idx == 3) return uBones[3];
-      if (idx == 4) return uBones[4];
-      if (idx == 5) return uBones[5];
-      if (idx == 6) return uBones[6];
-      if (idx == 7) return uBones[7];
-      if (idx == 8) return uBones[8];
-      if (idx == 9) return uBones[9];
-      return uBones[10];
+      if (idx == 0)  return uBones[0];
+      if (idx == 1)  return uBones[1];
+      if (idx == 2)  return uBones[2];
+      if (idx == 3)  return uBones[3];
+      if (idx == 4)  return uBones[4];
+      if (idx == 5)  return uBones[5];
+      if (idx == 6)  return uBones[6];
+      if (idx == 7)  return uBones[7];
+      if (idx == 8)  return uBones[8];
+      if (idx == 9)  return uBones[9];
+      if (idx == 10) return uBones[10];
+      if (idx == 11) return uBones[11];
+      return uBones[12];
     }
 
     void main() {
@@ -344,7 +758,6 @@
 
       vWorldPos = wp.xyz;
       vBindPos = aPos;
-      vBindNorm = normalize(aNorm);
       vNormal = normalize(wn);
       vMuscleId = aMuscle.x;
       vMuscleMask = aMuscle.y;
@@ -357,7 +770,6 @@
     precision mediump float;
     varying vec3 vWorldPos;
     varying vec3 vBindPos;
-    varying vec3 vBindNorm;
     varying vec3 vNormal;
     varying float vMuscleId;
     varying float vMuscleMask;
@@ -368,161 +780,139 @@
     uniform float uHoveredId;
     uniform float uSelectedId;
     uniform vec3 uRimTint;
-    uniform vec3 uMuscleColors[15];
-    uniform float uMuscleGlow[15];
-    // 0 = clothed (athletic compression shirt + shorts), 1 = shirtless (shorts only), 2 = user photo texture projection
+    // Packed vec4[21]: .rgb = color, .a = glow intensity (0..1)
+    uniform vec4 uMuscleState[21];
+    // 0 = Suit + Holographic X-Ray (Default), 1 = Full Sculpted Cinema Anatomy Statue
     uniform float uClothMode;
-    uniform float uHasFrontTex;
-    uniform float uHasBackTex;
-    uniform sampler2D uFrontTex;
-    uniform sampler2D uBackTex;
 
-    vec3 getMColor(int id) {
-      if (id == 1) return uMuscleColors[1];
-      if (id == 2) return uMuscleColors[2];
-      if (id == 3) return uMuscleColors[3];
-      if (id == 4) return uMuscleColors[4];
-      if (id == 5) return uMuscleColors[5];
-      if (id == 6) return uMuscleColors[6];
-      if (id == 7) return uMuscleColors[7];
-      if (id == 8) return uMuscleColors[8];
-      if (id == 9) return uMuscleColors[9];
-      if (id == 10) return uMuscleColors[10];
-      if (id == 11) return uMuscleColors[11];
-      if (id == 12) return uMuscleColors[12];
-      if (id == 13) return uMuscleColors[13];
-      if (id == 14) return uMuscleColors[14];
-      return uMuscleColors[0];
-    }
-
-    float getMGlow(int id) {
-      if (id == 1) return uMuscleGlow[1];
-      if (id == 2) return uMuscleGlow[2];
-      if (id == 3) return uMuscleGlow[3];
-      if (id == 4) return uMuscleGlow[4];
-      if (id == 5) return uMuscleGlow[5];
-      if (id == 6) return uMuscleGlow[6];
-      if (id == 7) return uMuscleGlow[7];
-      if (id == 8) return uMuscleGlow[8];
-      if (id == 9) return uMuscleGlow[9];
-      if (id == 10) return uMuscleGlow[10];
-      if (id == 11) return uMuscleGlow[11];
-      if (id == 12) return uMuscleGlow[12];
-      if (id == 13) return uMuscleGlow[13];
-      if (id == 14) return uMuscleGlow[14];
-      return 0.0;
+    vec4 getMState(int id) {
+      if (id == 1)  return uMuscleState[1];
+      if (id == 2)  return uMuscleState[2];
+      if (id == 3)  return uMuscleState[3];
+      if (id == 4)  return uMuscleState[4];
+      if (id == 5)  return uMuscleState[5];
+      if (id == 6)  return uMuscleState[6];
+      if (id == 7)  return uMuscleState[7];
+      if (id == 8)  return uMuscleState[8];
+      if (id == 9)  return uMuscleState[9];
+      if (id == 10) return uMuscleState[10];
+      if (id == 11) return uMuscleState[11];
+      if (id == 12) return uMuscleState[12];
+      if (id == 13) return uMuscleState[13];
+      if (id == 14) return uMuscleState[14];
+      if (id == 15) return uMuscleState[15];
+      if (id == 16) return uMuscleState[16];
+      if (id == 17) return uMuscleState[17];
+      if (id == 18) return uMuscleState[18];
+      if (id == 19) return uMuscleState[19];
+      if (id == 20) return uMuscleState[20];
+      return uMuscleState[0];
     }
 
     void main() {
       vec3 N = normalize(vNormal);
       vec3 V = normalize(uCamPos - vWorldPos);
 
-      vec3 Lkey  = normalize(vec3( 1.2,  1.9,  1.8));
-      vec3 Lfill = normalize(vec3(-1.4,  0.4,  0.8));
-      vec3 Lback = normalize(vec3(-0.3,  1.2, -1.8));
+      // Cinematic 3-point dramatic Solo Leveling rim-studio lighting!
+      vec3 Lkey  = normalize(vec3( 1.25,  1.85,  1.65));
+      vec3 Lfill = normalize(vec3(-1.55,  0.45,  0.75));
+      vec3 Lrim  = normalize(vec3(-0.35,  1.10, -1.95));
 
       float key  = max(dot(N, Lkey), 0.0);
       float fill = max(dot(N, Lfill), 0.0);
-      float back = max(dot(N, Lback), 0.0);
-      vec3 H = normalize(Lkey + V);
-      float spec = pow(max(dot(N, H), 0.0), 32.0);
-      float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.5);
+      float rimL = max(dot(N, Lrim), 0.0);
+      vec3 Hkey = normalize(Lkey + V);
+      float spec = pow(max(dot(N, Hkey), 0.0), 42.0);
+      float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.35);
 
-      // Anatomical garment zone masks (in bind space so clothing moves seamlessly with joints!)
       float bpX = abs(vBindPos.x);
       float bpY = vBindPos.y;
       float bpZ = vBindPos.z;
 
-      // Athletic crew-neck compression shirt: torso + upper shoulders + short sleeves to mid-bicep
+      // Tactical compression suit & athletic shorts masks
       float collarLine = 0.562 - (bpZ > 0.0 ? 0.048 * exp(-pow(bpX / 0.075, 2.0)) : 0.012);
-      float inTorsoTee = step(0.055, bpY) * step(bpY, collarLine) * step(bpX, 0.235);
-      float inSleeve = step(0.325, bpY) * step(bpY, 0.545) * step(0.18, bpX) * step(bpX, 0.30);
-      float isShirt = clamp(inTorsoTee + inSleeve, 0.0, 1.0);
+      float inTorsoTee = step(0.052, bpY) * step(bpY, collarLine) * step(bpX, 0.240);
+      float inSleeve   = step(0.322, bpY) * step(bpY, 0.548) * step(0.18, bpX) * step(bpX, 0.31);
+      float isShirt    = clamp(inTorsoTee + inSleeve, 0.0, 1.0);
+      float collarEdge = exp(-pow((bpY - collarLine) / 0.007, 2.0)) * step(bpX, 0.13);
+      float hemEdge    = exp(-pow((bpY - 0.055) / 0.006, 2.0)) * step(bpX, 0.18);
+      float sleeveEdge = exp(-pow((bpY - 0.325) / 0.006, 2.0)) * step(0.19, bpX);
+      float raglanLine = exp(-pow((bpX - (0.088 + (0.56 - bpY) * 0.62)) / 0.0045, 2.0))
+                       * smoothstep(0.36, 0.44, bpY) * smoothstep(0.58, 0.52, bpY);
+      float shirtSeam  = clamp(collarEdge + hemEdge + sleeveEdge + raglanLine * 0.65, 0.0, 1.0);
 
-      // Subtle athletic seam piping along shirt hem, sleeve cuffs & collar
-      float collarEdge = exp(-pow((bpY - collarLine) / 0.008, 2.0)) * step(bpX, 0.13);
-      float hemEdge = exp(-pow((bpY - 0.058) / 0.007, 2.0)) * step(bpX, 0.18);
-      float sleeveEdge = exp(-pow((bpY - 0.328) / 0.007, 2.0)) * step(0.19, bpX);
-      float shirtSeam = clamp(collarEdge + hemEdge + sleeveEdge, 0.0, 1.0);
+      float isShorts  = step(-0.238, bpY) * step(bpY, 0.054) * step(bpX, 0.22);
+      float shortsHem = exp(-pow((bpY + 0.235) / 0.006, 2.0)) * step(bpX, 0.21);
+      float waistBand = exp(-pow((bpY - 0.048) / 0.011, 2.0)) * step(bpX, 0.18);
 
-      // Athletic training shorts: waist down to mid-thigh (ALWAYS clothed below waist!)
-      float isShorts = step(-0.235, bpY) * step(bpY, 0.056) * step(bpX, 0.22);
-      float shortsHem = exp(-pow((bpY + 0.232) / 0.007, 2.0)) * step(bpX, 0.21);
-      float waistBand = exp(-pow((bpY - 0.048) / 0.012, 2.0)) * step(bpX, 0.18);
+      float weave = 0.93 + 0.07 * sin(bpX * 280.0) * sin(bpY * 280.0);
 
-      // Micro-fabric compression weave pattern
-      float weave = 0.94 + 0.06 * sin(bpX * 260.0) * sin(bpY * 260.0);
+      // Rich sculpted obsidian-graphite anatomy material (NOT flat grey!)
+      vec3 statueBase = vec3(0.105, 0.145, 0.225);
+      vec3 shirtBase  = vec3(0.042, 0.066, 0.116) * weave;
+      vec3 shortsBase = vec3(0.032, 0.050, 0.090) * weave;
 
-      // Base surface albedo
-      vec3 skinBase = vec3(0.095, 0.135, 0.205);
-      vec3 shirtBase = vec3(0.045, 0.070, 0.120) * weave;
-      vec3 shortsBase = vec3(0.036, 0.056, 0.098) * weave;
+      vec3 surfCol = statueBase;
+      if (isShorts > 0.5) surfCol = shortsBase;
+      if (uClothMode < 0.5 && isShirt > 0.5) surfCol = shirtBase;
 
-      vec3 surfaceCol = skinBase;
-      if (isShorts > 0.5) {
-        surfaceCol = shortsBase;
-      }
-      if (uClothMode < 0.5 && isShirt > 0.5) {
-        surfaceCol = shirtBase;
-      }
-
-      // Compute lit base surface
-      float lighting = 0.36 + 0.85 * key + 0.28 * fill + 0.26 * back;
-      vec3 baseLit = surfaceCol * lighting + vec3(0.14, 0.24, 0.38) * spec * (isShirt > 0.5 && uClothMode < 0.5 ? 0.22 : 0.48);
-
-      // Subtle tactical Solo Leveling cyan seam trims on compression shirt & shorts
-      if (uClothMode < 0.5) {
-        baseLit += vec3(0.0, 0.72, 0.95) * shirtSeam * 0.28;
-      }
-      baseLit += vec3(0.0, 0.65, 0.90) * (shortsHem * 0.22 + waistBand * 0.26);
-
-      // Mode 2: REAL USER PHOTO PROJECTION (Projects captured Front & Back photos onto the 3D body!)
-      if (uClothMode > 1.5 && (uHasFrontTex > 0.5 || uHasBackTex > 0.5)) {
-        // Orthographic body-space UV mapping centered on human proportions (-0.36..+0.36, -0.90..+0.90)
-        vec2 uvF = vec2(0.5 + vBindPos.x / 0.74, 0.5 - vBindPos.y / 1.82);
-        vec2 uvB = vec2(0.5 - vBindPos.x / 0.74, 0.5 - vBindPos.y / 1.82);
-        uvF = clamp(uvF, 0.02, 0.98);
-        uvB = clamp(uvB, 0.02, 0.98);
-
-        vec3 frontSample = uHasFrontTex > 0.5 ? texture2D(uFrontTex, uvF).rgb : baseLit;
-        vec3 backSample  = uHasBackTex > 0.5 ? texture2D(uBackTex, uvB).rgb : frontSample;
-        float frontWeight = smoothstep(-0.22, 0.22, vBindNorm.z);
-        vec3 photoRgb = mix(backSample, frontSample, frontWeight);
-        // Relight subtly with 3D shading so the photo wraps organically around the sculpted 3D volume
-        baseLit = photoRgb * (0.68 + 0.44 * key + 0.16 * fill);
-      }
-
-      // Holographic rim & target muscle illumination
-      float scanWave = smoothstep(0.95, 1.0, sin(vWorldPos.y * 4.2 - uTime * 1.9));
-      vec3 holoRim = uRimTint * (fresnel * 0.52 + scanWave * 0.07);
-
+      // Subtle visible fiber relief even on INACTIVE muscles in Anatomy mode so every single muscle pops like a sculpture!
       int mid = int(vMuscleId + 0.5);
-      float glow = getMGlow(mid);
-      vec3 mCol = getMColor(mid);
+      vec4 ms = getMState(mid);
+      vec3 mCol = ms.rgb;
+      float glow = ms.a;
 
-      float fibers = 0.80 + 0.20 * sin(vFiber * 7.5);
-      float activeMask = smoothstep(0.20, 0.74, vMuscleMask);
-      float pulse = glow > 0.75 ? (0.90 + 0.12 * sin(uTime * 3.2 - vWorldPos.y * 6.0)) : 1.0;
+      // Multi-layered biological muscle-fiber striations (coarse fascicles + crisp fine myofibril veins!)
+      float coarseFibers = 0.5 + 0.5 * sin(vFiber * 6.0);
+      float fineFibers   = 0.5 + 0.5 * sin(vFiber * 17.5 + bpY * 14.0);
+      float fiberSculpt  = 0.68 + 0.22 * coarseFibers + 0.14 * fineFibers;
 
-      // In Clothed or Photo mode, muscle highlights project as crisp translucent holographic X-ray fibers OVER clothing!
-      float blendFactor = (uClothMode > 1.5) ? 0.58 : ((uClothMode < 0.5 && isShirt > 0.5) ? 0.74 : 0.88);
-      vec3 muscleShaded = mCol * (0.26 + 0.82 * key + 0.24 * fill + 0.22 * back) * fibers * pulse
-                        + mCol * fresnel * 0.52 * glow
-                        + vec3(0.72, 0.95, 1.0) * spec * 0.34 * glow;
+      // Subtle anatomical relief darkening on inactive tendon grooves
+      float activeMask = smoothstep(0.14, 0.72, vMuscleMask);
+      float inactiveSheen = (mid > 0) ? (0.86 + 0.18 * coarseFibers * activeMask) : 1.0;
 
-      vec3 col = mix(baseLit, muscleShaded, clamp(activeMask * glow * blendFactor, 0.0, 0.90)) + holoRim;
+      float lighting = 0.28 + 0.92 * key + 0.30 * fill + 0.36 * rimL;
+      vec3 baseLit = surfCol * lighting * inactiveSheen
+                   + vec3(0.18, 0.34, 0.55) * spec * (isShirt > 0.5 && uClothMode < 0.5 ? 0.22 : 0.62);
 
-      // Crisp thin holographic contour edge around targeted muscles
-      float borderGlow = smoothstep(0.16, 0.28, vMuscleMask) * (1.0 - smoothstep(0.34, 0.55, vMuscleMask));
-      col += mCol * borderGlow * glow * 0.26;
+      // Sleek Solo Leveling suit cyan accents
+      if (uClothMode < 0.5) {
+        baseLit += vec3(0.0, 0.82, 1.0) * shirtSeam * 0.34;
+      }
+      baseLit += vec3(0.0, 0.72, 0.96) * (shortsHem * 0.24 + waistBand * 0.28);
 
+      // Biometric ascending Solo Leveling energy scanwave + pulsating muscle power!
+      float scanWave = smoothstep(0.92, 1.0, sin(vWorldPos.y * 5.2 - uTime * 2.4));
+      float energyFlow = 0.5 + 0.5 * sin(vWorldPos.y * 16.0 - uTime * 4.2 + vFiber * 2.0);
+      vec3 holoRim = uRimTint * (fresnel * 0.65 + scanWave * 0.10);
+
+      // Hot luminous core along raised fiber crests on targeted/active muscles!
+      float pulse = glow > 0.65 ? (0.88 + 0.16 * sin(uTime * 3.4 - vWorldPos.y * 5.5)) : 1.0;
+      vec3 hotCore = mix(mCol, vec3(0.84, 0.99, 1.0), smoothstep(0.55, 0.98, fineFibers * glow) * 0.48);
+
+      vec3 muscleCinema = hotCore * (0.34 + 0.88 * key + 0.28 * fill + 0.34 * rimL) * fiberSculpt * pulse
+                        + mCol * fresnel * 0.72 * glow
+                        + mCol * energyFlow * 0.24 * glow * activeMask
+                        + vec3(0.80, 0.98, 1.0) * spec * 0.52 * glow;
+
+      // In Suit X-Ray mode, active muscles blaze cleanly through the tactical suit; in Anatomy mode, 100% sculptural glory!
+      float suitMod = (uClothMode < 0.5 && (isShirt > 0.5 || isShorts > 0.5)) ? 0.82 : 0.96;
+      vec3 col = mix(baseLit, muscleCinema, clamp(activeMask * glow * suitMod, 0.0, 0.95)) + holoRim;
+
+      // Razor-thin glowing holographic contour outlining every targeted muscle belly!
+      float borderEdge = smoothstep(0.12, 0.24, vMuscleMask) * (1.0 - smoothstep(0.30, 0.52, vMuscleMask));
+      col += mCol * borderEdge * glow * 0.42;
+
+      // Selection / Tap focus surge
       bool isFocus = (uHoveredId > 0.5 && abs(vMuscleId - uHoveredId) < 0.4) ||
                      (uSelectedId > 0.5 && abs(vMuscleId - uSelectedId) < 0.4);
-      if (isFocus && activeMask > 0.2) {
-        col += vec3(0.45, 0.92, 1.0) * (0.24 + fresnel * 0.50) * activeMask;
+      if (isFocus && activeMask > 0.18) {
+        col += vec3(0.55, 0.96, 1.0) * (0.30 + fresnel * 0.62) * activeMask;
       }
 
-      gl_FragColor = vec4(col, 1.0);
+      // Filmic soft highlight rolloff so neon cyan/violet never clips flat!
+      col = col / (1.0 + 0.22 * max(col.r, max(col.g, col.b)));
+      gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
     }
   `;
 
@@ -531,7 +921,7 @@
     varying float vMuscleId;
     varying float vMuscleMask;
     void main() {
-      float id = vMuscleMask > 0.25 ? vMuscleId : 0.0;
+      float id = vMuscleMask > 0.20 ? vMuscleId : 0.0;
       gl_FragColor = vec4(id / 255.0, 0.0, 0.0, 1.0);
     }
   `;
@@ -555,8 +945,38 @@
     uniform float uTime;
     void main() {
       float ang = atan(vWp.z, vWp.x);
-      float dash = smoothstep(-0.15, 0.30, sin(ang * 16.0 + uTime * 0.9));
-      gl_FragColor = vec4(uColor * (0.35 + 0.65 * dash), 0.50);
+      float dash = smoothstep(-0.18, 0.35, sin(ang * 18.0 + uTime * 1.1));
+      gl_FragColor = vec4(uColor * (0.42 + 0.68 * dash), 0.58);
+    }
+  `;
+
+  // Floating Solo Leveling Mana Embers Shader!
+  const VS_MANA = `
+    attribute vec4 aSeed;
+    uniform mat4 uViewProj;
+    uniform float uTime;
+    varying float vAlpha;
+    void main() {
+      float y = fract(aSeed.y + uTime * aSeed.w) * 1.95 - 0.92;
+      float swirl = uTime * 0.45 + aSeed.y * 6.28;
+      vec3 p = vec3(
+        aSeed.x * cos(swirl * 0.25) - aSeed.z * sin(swirl * 0.25),
+        y,
+        aSeed.x * sin(swirl * 0.25) + aSeed.z * cos(swirl * 0.25)
+      );
+      vAlpha = smoothstep(-0.92, -0.55, y) * smoothstep(1.03, 0.55, y);
+      gl_Position = uViewProj * vec4(p, 1.0);
+      gl_PointSize = 4.2 + 2.5 * sin(uTime * 2.5 + aSeed.y * 12.0);
+    }
+  `;
+  const FS_MANA = `
+    precision mediump float;
+    uniform vec3 uColor;
+    varying float vAlpha;
+    void main() {
+      float d = length(gl_PointCoord - vec2(0.5));
+      float glow = smoothstep(0.5, 0.05, d);
+      gl_FragColor = vec4(uColor * 1.3, glow * vAlpha * 0.55);
     }
   `;
 
@@ -566,10 +986,7 @@
       this.canvas.width = 560;
       this.canvas.height = 820;
       const gl = this.canvas.getContext('webgl', {
-        alpha: true,
-        antialias: true,
-        preserveDrawingBuffer: true,
-        premultipliedAlpha: false
+        alpha: true, antialias: true, preserveDrawingBuffer: true, premultipliedAlpha: false
       });
       this.gl = gl;
       this.supported = !!gl && !!global.SOLO_SCULPTED_HUMAN;
@@ -577,120 +994,21 @@
 
       this.meshData = global.SOLO_SCULPTED_HUMAN;
       this.progSculpt = this._createProgram(VS_SCULPT, FS_SCULPT);
-      this.progPick = this._createProgram(VS_SCULPT, FS_PICK);
-      this.progProp = this._createProgram(VS_PROP, FS_RING);
+      this.progPick   = this._createProgram(VS_SCULPT, FS_PICK);
+      this.progProp   = this._createProgram(VS_PROP, FS_RING);
+      this.progMana   = this._createProgram(VS_MANA, FS_MANA);
 
       this._uploadSculptedHuman();
-      this.ringGpu = this._uploadProp(buildFloorRing());
-      this.barGpu = this._uploadProp(buildPullupBar());
+      this.ringGpu   = this._uploadProp(buildFloorRing());
+      this.barGpu    = this._uploadProp(buildBar(1.24, 0.02, 0.64, 0.021));
+      this.lowBarGpu = this._uploadProp(buildBar(0.08, -0.14, 0.62, 0.020));
+      this.benchGpu  = this._uploadProp(buildBox(0, 0, 0, 0.68, 0.36, 0.38));
 
-      // Placeholder 1x1 dark textures for Front & Back photo UV slots
-      this.frontTex = this._makeEmptyTex();
-      this.backTex = this._makeEmptyTex();
-      this.hasFrontTex = false;
-      this.hasBackTex = false;
-      this._loadedFrontUrl = '';
-      this._loadedBackUrl = '';
-    }
-
-    _makeEmptyTex() {
-      const gl = this.gl;
-      const t = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, t);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([16, 26, 44, 255]));
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      return t;
-    }
-
-    /**
-     * Loads real Front / Back user photos into WebGL textures AND runs real pixel
-     * silhouette analysis to estimate shoulder/waist proportions!
-     */
-    setPhotoTexture(side, dataUrl, onAnalyzed) {
-      if (!this.supported || !dataUrl) return;
-      if (side === 'front' && dataUrl === this._loadedFrontUrl) return;
-      if (side === 'back' && dataUrl === this._loadedBackUrl) return;
-
-      const img = new Image();
-      img.onload = () => {
-        // Draw into a clean power-of-two 512x512 canvas centered on detected person silhouette
-        const off = document.createElement('canvas');
-        off.width = 512;
-        off.height = 512;
-        const ctx = off.getContext('2d');
-        ctx.fillStyle = '#0a1220';
-        ctx.fillRect(0, 0, 512, 512);
-
-        // Aspect-fit person photo cleanly vertically
-        const scale = Math.min(512 / img.width, 512 / img.height);
-        const dw = img.width * scale;
-        const dh = img.height * scale;
-        ctx.drawImage(img, (512 - dw) * 0.5, (512 - dh) * 0.5, dw, dh);
-
-        // Upload to GPU texture
-        const gl = this.gl;
-        const targetTex = side === 'back' ? this.backTex : this.frontTex;
-        gl.bindTexture(gl.TEXTURE_2D, targetTex);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, off);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-
-        if (side === 'back') {
-          this.hasBackTex = true;
-          this._loadedBackUrl = dataUrl;
-        } else {
-          this.hasFrontTex = true;
-          this._loadedFrontUrl = dataUrl;
-          // Real silhouette width extraction (compares foreground vs corner background color)
-          if (onAnalyzed) {
-            const est = this._extractProportionsFromCanvas(ctx, 512, 512);
-            onAnalyzed(est);
-          }
-        }
-      };
-      img.src = dataUrl;
-    }
-
-    _extractProportionsFromCanvas(ctx, w, h) {
-      try {
-        const data = ctx.getImageData(0, 0, w, h).data;
-        // Sample background color from top corners
-        const px = (x, y) => {
-          const i = (y * w + x) * 4;
-          return [data[i], data[i + 1], data[i + 2]];
-        };
-        const bgL = px(12, 12), bgR = px(w - 13, 12);
-        const bg = [(bgL[0] + bgR[0]) * 0.5, (bgL[1] + bgR[1]) * 0.5, (bgL[2] + bgR[2]) * 0.5];
-
-        function rowWidthRatio(yFrac) {
-          const y = Math.floor(h * yFrac);
-          let left = w, right = 0;
-          for (let x = 20; x < w - 20; x += 2) {
-            const c = px(x, y);
-            const diff = Math.abs(c[0] - bg[0]) + Math.abs(c[1] - bg[1]) + Math.abs(c[2] - bg[2]);
-            if (diff > 52) {
-              if (x < left) left = x;
-              if (x > right) right = x;
-            }
-          }
-          return right > left ? (right - left) / w : 0.35;
-        }
-
-        const shW = rowWidthRatio(0.26);
-        const waistW = rowWidthRatio(0.45);
-        const ratio = waistW > 0.05 ? shW / waistW : 1.25;
-        // Convert measured silhouette ratio into safe realistic anatomical morph targets
-        const shoulderScale = Math.max(0.90, Math.min(1.18, 0.88 + shW * 0.45));
-        const waistScale = Math.max(0.86, Math.min(1.18, 1.15 - (ratio - 1.0) * 0.32));
-        return { shoulderScale, waistScale };
-      } catch (_) {
-        return { shoulderScale: 1.02, waistScale: 0.98 };
-      }
+      const mana = buildManaParticles();
+      this.manaCount = mana.count;
+      this.manaVbo = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.manaVbo);
+      gl.bufferData(gl.ARRAY_BUFFER, mana.data, gl.STATIC_DRAW);
     }
 
     _compile(type, src) {
@@ -716,6 +1034,7 @@
         aNorm: gl.getAttribLocation(prog, 'aNorm'),
         aMuscle: gl.getAttribLocation(prog, 'aMuscle'),
         aSkin: gl.getAttribLocation(prog, 'aSkin'),
+        aSeed: gl.getAttribLocation(prog, 'aSeed'),
         uViewProj: gl.getUniformLocation(prog, 'uViewProj'),
         uModel: gl.getUniformLocation(prog, 'uModel'),
         uBones: gl.getUniformLocation(prog, 'uBones[0]'),
@@ -725,14 +1044,9 @@
         uHoveredId: gl.getUniformLocation(prog, 'uHoveredId'),
         uSelectedId: gl.getUniformLocation(prog, 'uSelectedId'),
         uRimTint: gl.getUniformLocation(prog, 'uRimTint'),
-        uMuscleColors: gl.getUniformLocation(prog, 'uMuscleColors[0]'),
-        uMuscleGlow: gl.getUniformLocation(prog, 'uMuscleGlow[0]'),
+        uMuscleState: gl.getUniformLocation(prog, 'uMuscleState[0]'),
         uClothMode: gl.getUniformLocation(prog, 'uClothMode'),
-        uHasFrontTex: gl.getUniformLocation(prog, 'uHasFrontTex'),
-        uHasBackTex: gl.getUniformLocation(prog, 'uHasBackTex'),
-        uFrontTex: gl.getUniformLocation(prog, 'uFrontTex'),
-        uBackTex: gl.getUniformLocation(prog, 'uBackTex'),
-        uColor: gl.getUniformLocation(prog, 'uColor')
+        uColor: gl.getUniformLocation(prog, 'uColor'),
       };
     }
 
@@ -778,12 +1092,9 @@
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idxU16, gl.STATIC_DRAW);
 
       this.humanGpu = {
-        vboPos: mkVbo(posF32),
-        vboNorm: mkVbo(normF32),
-        vboMuscle: mkVbo(musF32),
-        vboSkin: mkVbo(skF32),
-        ibo,
-        count: idxU16.length
+        vboPos: mkVbo(posF32), vboNorm: mkVbo(normF32),
+        vboMuscle: mkVbo(musF32), vboSkin: mkVbo(skF32),
+        ibo, count: idxU16.length,
       };
     }
 
@@ -800,55 +1111,53 @@
 
     _getCamera(aspect, opts) {
       const yaw = opts.yaw || 0;
-      const pitch = opts.pitch != null ? opts.pitch : 0.06;
-      const dist = opts.distance || 2.85;
-      const targetY = opts.targetY != null ? opts.targetY : 0.02;
+      const pitch = opts.pitch != null ? opts.pitch : 0.05;
+      const dist = opts.distance || 2.76;
+      const targetY = opts.targetY != null ? opts.targetY : 0.0;
       const camX = Math.sin(yaw) * Math.cos(pitch) * dist;
       const camY = targetY + Math.sin(pitch) * dist;
       const camZ = Math.cos(yaw) * Math.cos(pitch) * dist;
       const view = mat4LookAt([camX, camY, camZ], [0, targetY, 0], [0, 1, 0]);
       const proj = mat4Perspective(38 * Math.PI / 180, aspect, 0.1, 20.0);
-      const viewProj = mat4Multiply(mat4Create(), proj, view);
-      return { camPos: [camX, camY, camZ], viewProj };
+      return { camPos: [camX, camY, camZ], viewProj: mat4Multiply(mat4Create(), proj, view) };
     }
 
     _buildMuscleUniforms(opts, activeBoost) {
-      const colors = new Float32Array(15 * 3);
-      const glows = new Float32Array(15);
+      const state = new Float32Array(21 * 4);
       const mode = opts.mode || 'targets';
-      const primary = opts.primaryMuscles || ['chest', 'front_delts', 'triceps', 'abs'];
-      const secondary = opts.secondaryMuscles || ['obliques', 'forearms'];
+      const primary = opts.primaryMuscles || ['chest', 'upper_chest', 'front_delts', 'triceps', 'upper_abs'];
+      const secondary = opts.secondaryMuscles || ['side_delts', 'serratus', 'obliques', 'lower_abs'];
       const completed = opts.completedMuscles || [];
 
       for (let i = 0; i < MUSCLE_LIST.length; i++) {
         const m = MUSCLE_LIST[i];
         const id = i + 1;
-        let col = [0.08, 0.14, 0.24];
+        let col = [0.09, 0.16, 0.28];
         let g = 0.0;
 
         if (opts.exercise && opts.exercise !== 'idle') {
           const b = activeBoost[m] || 0;
           if (b > 0.05) {
-            col = opts.prMode ? [0.68, 0.34, 1.0] : [0.0, 0.86, 1.0];
-            g = Math.min(1.0, 0.35 + b * 0.65);
+            col = opts.prMode ? [0.72, 0.34, 1.0] : (b > 0.62 ? [0.0, 0.92, 1.0] : [0.22, 0.56, 1.0]);
+            g = Math.min(1.0, 0.32 + b * 0.68);
           }
         } else if (mode === 'recovery') {
           const rec = (opts.recoveryMap && opts.recoveryMap[m] != null) ? opts.recoveryMap[m] : 95;
-          if (rec < 55) { col = [0.98, 0.22, 0.38]; g = 0.90; }
-          else if (rec < 85) { col = [0.98, 0.64, 0.10]; g = 0.62; }
-          else { col = [0.06, 0.78, 0.60]; g = 0.36; }
+          if (rec < 55)      { col = [0.98, 0.20, 0.36]; g = 0.94; }
+          else if (rec < 85) { col = [0.98, 0.64, 0.08]; g = 0.72; }
+          else               { col = [0.06, 0.84, 0.62]; g = 0.42; }
         } else {
-          if (completed.includes(m)) { col = [0.66, 0.34, 1.0]; g = 0.92; }
-          else if (primary.includes(m)) { col = [0.0, 0.88, 1.0]; g = 0.92; }
-          else if (secondary.includes(m)) { col = [0.20, 0.50, 1.0]; g = 0.48; }
+          if (completed.includes(m))      { col = [0.68, 0.34, 1.0]; g = 0.95; }
+          else if (primary.includes(m))   { col = [0.0, 0.90, 1.0];  g = 0.96; }
+          else if (secondary.includes(m)) { col = [0.24, 0.52, 1.0]; g = 0.54; }
         }
 
-        colors[id * 3] = col[0];
-        colors[id * 3 + 1] = col[1];
-        colors[id * 3 + 2] = col[2];
-        glows[id] = g;
+        state[id * 4]     = col[0];
+        state[id * 4 + 1] = col[1];
+        state[id * 4 + 2] = col[2];
+        state[id * 4 + 3] = g;
       }
-      return { colors, glows };
+      return state;
     }
 
     _bindSculptAttribs(progObj) {
@@ -876,23 +1185,37 @@
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, g.ibo);
     }
 
+    _drawProp(propGpu, viewProj, modelMat, color, time) {
+      const gl = this.gl;
+      gl.useProgram(this.progProp.prog);
+      gl.uniformMatrix4fv(this.progProp.uViewProj, false, viewProj);
+      gl.uniformMatrix4fv(this.progProp.uModel, false, modelMat);
+      gl.uniform3fv(this.progProp.uColor, color);
+      gl.uniform1f(this.progProp.uTime, time);
+      gl.bindBuffer(gl.ARRAY_BUFFER, propGpu.vbo);
+      gl.enableVertexAttribArray(this.progProp.aPos);
+      gl.vertexAttribPointer(this.progProp.aPos, 3, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, propGpu.ibo);
+      gl.drawElements(gl.TRIANGLES, propGpu.count, gl.UNSIGNED_SHORT, 0);
+    }
+
     renderToCanvas(targetCanvas, opts) {
       if (!this.supported || !targetCanvas) return;
       const gl = this.gl;
       const w = Math.max(120, Math.min(720, targetCanvas.width));
       const h = Math.max(160, Math.min(1080, targetCanvas.height));
       if (this.canvas.width !== w || this.canvas.height !== h) {
-        this.canvas.width = w;
-        this.canvas.height = h;
+        this.canvas.width = w; this.canvas.height = h;
       }
 
       const morph = opts.morph || { shoulderScale: 1.0, waistScale: 1.0, limbThickness: 1.0, heightScale: 1.0 };
       const exercise = opts.exercise || 'idle';
       const time = opts.time || 0;
       const phase = opts.phase != null ? opts.phase : time;
-      const { skinFlat, activeGlowBoost } = computeSkinMatrices(this.meshData.bindJoints, exercise, phase);
+      const { skinFlat, activeGlowBoost, propSpec, floorY } = computeSkinMatrices(this.meshData.bindJoints, exercise, phase);
       const { camPos, viewProj } = this._getCamera(w / h, opts);
-      const { colors, glows } = this._buildMuscleUniforms(opts, activeGlowBoost);
+      const muscleState = this._buildMuscleUniforms(opts, activeGlowBoost);
+      const accentColor = opts.prMode ? [0.72, 0.36, 1.0] : (opts.mode === 'recovery' ? [0.96, 0.40, 0.28] : [0.0, 0.88, 1.0]);
 
       gl.viewport(0, 0, w, h);
       gl.clearColor(0, 0, 0, 0);
@@ -901,33 +1224,24 @@
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
+      // 1. Floor Scanner Ring
       if (opts.showRing !== false) {
-        const ringY = (exercise === 'pushup' || exercise === 'plank') ? -0.58 : -0.90 * (morph.heightScale || 1.0);
-        gl.useProgram(this.progProp.prog);
-        gl.uniformMatrix4fv(this.progProp.uViewProj, false, viewProj);
-        gl.uniformMatrix4fv(this.progProp.uModel, false, mat4FromTRS(0, ringY, 0, 0, 0, 0));
-        gl.uniform3fv(this.progProp.uColor, opts.mode === 'recovery' ? [0.95, 0.42, 0.30] : [0.0, 0.85, 1.0]);
-        gl.uniform1f(this.progProp.uTime, time);
-        gl.bindBuffer(gl.ARRAY_BUFFER, this.ringGpu.vbo);
-        gl.enableVertexAttribArray(this.progProp.aPos);
-        gl.vertexAttribPointer(this.progProp.aPos, 3, gl.FLOAT, false, 0, 0);
-        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.ringGpu.ibo);
-        gl.drawElements(gl.TRIANGLES, this.ringGpu.count, gl.UNSIGNED_SHORT, 0);
+        const ry = exercise === 'idle' ? -0.90 * (morph.heightScale || 1.0) : floorY;
+        this._drawProp(this.ringGpu, viewProj, mat4FromTRS(0, ry, 0, 0, 0, 0), accentColor, time);
       }
 
-      if (exercise === 'pullup') {
-        gl.useProgram(this.progProp.prog);
-        gl.uniformMatrix4fv(this.progProp.uViewProj, false, viewProj);
-        gl.uniformMatrix4fv(this.progProp.uModel, false, mat4Create());
-        gl.uniform3fv(this.progProp.uColor, [0.0, 0.90, 1.0]);
-        gl.uniform1f(this.progProp.uTime, time);
-        gl.bindBuffer(gl.ARRAY_BUFFER, this.barGpu.vbo);
-        gl.enableVertexAttribArray(this.progProp.aPos);
-        gl.vertexAttribPointer(this.progProp.aPos, 3, gl.FLOAT, false, 0, 0);
-        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.barGpu.ibo);
-        gl.drawElements(gl.TRIANGLES, this.barGpu.count, gl.UNSIGNED_SHORT, 0);
+      // 2. Exercise Holographic Props (Overhead Bar, Low Row Bar, or Plyo Bench!)
+      if (propSpec) {
+        if (propSpec.type === 'bar') {
+          this._drawProp(this.barGpu, viewProj, mat4Create(), [0.0, 0.92, 1.0], time);
+        } else if (propSpec.type === 'low_bar') {
+          this._drawProp(this.lowBarGpu, viewProj, mat4Create(), [0.0, 0.92, 1.0], time);
+        } else if (propSpec.type === 'bench') {
+          this._drawProp(this.benchGpu, viewProj, mat4FromTRS(propSpec.tx, propSpec.ty, propSpec.tz, 0, 0, 0), [0.08, 0.72, 0.95], time);
+        }
       }
 
+      // 3. Sculpted 20-Muscle Cinema Human Body
       const p = this.progSculpt;
       gl.useProgram(p.prog);
       gl.uniformMatrix4fv(p.uViewProj, false, viewProj);
@@ -937,26 +1251,27 @@
       gl.uniform1f(p.uTime, time);
       gl.uniform1f(p.uHoveredId, opts.hoveredMuscle ? (MUSCLE_LIST.indexOf(opts.hoveredMuscle) + 1) : 0);
       gl.uniform1f(p.uSelectedId, opts.selectedMuscle ? (MUSCLE_LIST.indexOf(opts.selectedMuscle) + 1) : 0);
-      gl.uniform3fv(p.uRimTint, opts.prMode ? [0.72, 0.42, 1.0] : (opts.mode === 'recovery' ? [0.45, 0.72, 0.95] : [0.0, 0.86, 1.0]));
-      gl.uniform3fv(p.uMuscleColors, colors);
-      gl.uniform1fv(p.uMuscleGlow, glows);
-
-      // Cloth Mode: 0 = Clothed Compression Shirt + Shorts (Default), 1 = Shirtless + Shorts, 2 = My Photo Texture 3D
-      const cm = opts.clothMode === 'photo' ? 2.0 : (opts.clothMode === 'shirtless' ? 1.0 : 0.0);
+      gl.uniform3fv(p.uRimTint, accentColor);
+      gl.uniform4fv(p.uMuscleState, muscleState);
+      const cm = (opts.clothMode === 'anatomy' || opts.clothMode === 'shirtless') ? 1.0 : 0.0;
       gl.uniform1f(p.uClothMode, cm);
-      gl.uniform1f(p.uHasFrontTex, this.hasFrontTex ? 1.0 : 0.0);
-      gl.uniform1f(p.uHasBackTex, this.hasBackTex ? 1.0 : 0.0);
-
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, this.frontTex);
-      gl.uniform1i(p.uFrontTex, 0);
-
-      gl.activeTexture(gl.TEXTURE1);
-      gl.bindTexture(gl.TEXTURE_2D, this.backTex);
-      gl.uniform1i(p.uBackTex, 1);
 
       this._bindSculptAttribs(p);
       gl.drawElements(gl.TRIANGLES, this.humanGpu.count, gl.UNSIGNED_SHORT, 0);
+
+      // 4. Floating Solo Leveling Mana Particles (subtle cinema depth!)
+      gl.depthMask(false);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+      gl.useProgram(this.progMana.prog);
+      gl.uniformMatrix4fv(this.progMana.uViewProj, false, viewProj);
+      gl.uniform1f(this.progMana.uTime, time);
+      gl.uniform3fv(this.progMana.uColor, accentColor);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.manaVbo);
+      gl.enableVertexAttribArray(this.progMana.aSeed);
+      gl.vertexAttribPointer(this.progMana.aSeed, 4, gl.FLOAT, false, 0, 0);
+      gl.drawArrays(gl.POINTS, 0, this.manaCount);
+      gl.depthMask(true);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
       const ctx = targetCanvas.getContext('2d');
       ctx.clearRect(0, 0, targetCanvas.width, targetCanvas.height);
@@ -973,8 +1288,7 @@
       const gl = this.gl;
       const w = 160, h = Math.round(160 * (targetCanvas.height / targetCanvas.width));
       if (this.canvas.width !== w || this.canvas.height !== h) {
-        this.canvas.width = w;
-        this.canvas.height = h;
+        this.canvas.width = w; this.canvas.height = h;
       }
 
       const morph = opts.morph || { shoulderScale: 1.0, waistScale: 1.0, limbThickness: 1.0, heightScale: 1.0 };
@@ -1031,6 +1345,7 @@
     }
   }
 
+  // ---- MATCHING 2D BIOMECHANICAL SCHEMATICS FOR EVERY SINGLE EXERCISE ----
   function render2DSchematic(canvas, exercise, phase) {
     const ctx = canvas.getContext('2d');
     const w = canvas.width, h = canvas.height;
@@ -1042,63 +1357,138 @@
     for (let y = 0; y < h; y += 28) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
 
     const cx = w * 0.5, floorY = h * 0.78;
-    const k = 0.5 - 0.5 * Math.cos(phase * 2.2);
+    const k = 0.5 - 0.5 * Math.cos(phase * 2.15);
     ctx.strokeStyle = 'rgba(0, 229, 255, 0.35)';
     ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(w * 0.14, floorY); ctx.lineTo(w * 0.86, floorY); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(w * 0.12, floorY); ctx.lineTo(w * 0.88, floorY); ctx.stroke();
 
-    function drawSegment(p1, p2, active, width) {
+    function seg(p1, p2, active, width) {
       ctx.save(); ctx.lineCap = 'round';
       if (active) { ctx.shadowColor = '#00E5FF'; ctx.shadowBlur = 16; ctx.strokeStyle = '#00E5FF'; }
-      else { ctx.strokeStyle = 'rgba(148, 195, 235, 0.50)'; }
+      else { ctx.strokeStyle = 'rgba(148, 195, 235, 0.52)'; }
       ctx.lineWidth = width || 9;
       ctx.beginPath(); ctx.moveTo(p1[0], p1[1]); ctx.lineTo(p2[0], p2[1]); ctx.stroke();
       ctx.restore();
     }
-    function drawJoint(p, active) {
+    function jt(p, active) {
       ctx.save(); ctx.fillStyle = active ? '#7CF7FF' : '#0B162B'; ctx.strokeStyle = '#00E5FF'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(p[0], p[1], active ? 5.5 : 4.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore();
     }
-
-    let phaseLabel = k < 0.15 ? 'TOP LOCKOUT' : k > 0.85 ? 'PEAK TENSION' : (Math.sin(phase * 2.2) > 0 ? 'ECCENTRIC' : 'CONCENTRIC');
-    if (exercise === 'pushup') {
-      const drop = k * 54;
-      const foot = [cx - 115, floorY - 4], hip = [cx - 20, floorY - 62 + drop * 0.65], sh = [cx + 76, floorY - 94 + drop], head = [cx + 114, floorY - 102 + drop], hand = [cx + 80, floorY - 4], elbow = [cx + 58 - k * 14, floorY - 48 + drop * 0.55];
-      drawSegment(foot, hip, false, 10); drawSegment(hip, sh, true, 14); drawSegment(sh, elbow, true, 10); drawSegment(elbow, hand, true, 8);
+    function headCirc(p, r = 15) {
       ctx.strokeStyle = '#00E5FF'; ctx.lineWidth = 2.5; ctx.fillStyle = 'rgba(0,229,255,0.12)';
-      ctx.beginPath(); ctx.arc(head[0], head[1], 16, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      [foot, hip, sh, elbow, hand].forEach((p, i) => drawJoint(p, i >= 2));
-    } else if (exercise === 'squat') {
-      const foot = [cx + 4, floorY - 4], knee = [cx + 22 + k * 28, floorY - 78 + k * 8], hip = [cx - 12 - k * 54, floorY - 148 + k * 66], sh = [cx - 4 - k * 18, floorY - 238 + k * 76], head = [cx + 2 - k * 12, floorY - 266 + k * 76], hand = [cx + 26 + k * 72, floorY - 165 + k * 20];
-      drawSegment(foot, knee, true, 10); drawSegment(knee, hip, true, 14); drawSegment(hip, sh, true, 14); drawSegment(sh, hand, false, 8);
-      ctx.strokeStyle = '#00E5FF'; ctx.lineWidth = 2.5; ctx.fillStyle = 'rgba(0,229,255,0.12)';
-      ctx.beginPath(); ctx.arc(head[0], head[1], 16, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      [foot, knee, hip, sh, hand].forEach((p, i) => drawJoint(p, i <= 2));
-    } else if (exercise === 'pullup') {
-      const barY = h * 0.22;
-      ctx.strokeStyle = '#00E5FF'; ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.moveTo(cx - 88, barY); ctx.lineTo(cx + 88, barY); ctx.stroke();
-      const rise = k * 78, shY = barY + 112 - rise;
-      const lHand = [cx - 50, barY], rHand = [cx + 50, barY], lSh = [cx - 32, shY], rSh = [cx + 32, shY], lEl = [cx - 46 - k * 24, (barY + shY) * 0.5 + k * 20], rEl = [cx + 46 + k * 24, (barY + shY) * 0.5 + k * 20], hip = [cx, shY + 86], footL = [cx - 14, shY + 172], footR = [cx + 14, shY + 172];
-      drawSegment(lHand, lEl, true, 8); drawSegment(lEl, lSh, true, 10); drawSegment(rHand, rEl, true, 8); drawSegment(rEl, rSh, true, 10); drawSegment(lSh, rSh, true, 12); drawSegment([cx, shY], hip, true, 16); drawSegment(hip, footL, false, 9); drawSegment(hip, footR, false, 9);
-      ctx.strokeStyle = '#00E5FF'; ctx.lineWidth = 2.5; ctx.fillStyle = 'rgba(0,229,255,0.12)';
-      ctx.beginPath(); ctx.arc(cx, shY - 26, 15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      [lHand, rHand, lEl, rEl, lSh, rSh].forEach((p) => drawJoint(p, true));
-    } else {
-      phaseLabel = 'ISOMETRIC CORE LOCK';
-      const foot = [cx - 118, floorY - 4], hip = [cx - 12, floorY - 46], sh = [cx + 76, floorY - 56], elbow = [cx + 74, floorY - 6], hand = [cx + 114, floorY - 6], head = [cx + 112, floorY - 60];
-      drawSegment(foot, hip, true, 10); drawSegment(hip, sh, true, 14); drawSegment(sh, elbow, true, 9); drawSegment(elbow, hand, false, 8);
-      ctx.strokeStyle = '#00E5FF'; ctx.lineWidth = 2.5; ctx.fillStyle = 'rgba(0,229,255,0.12)';
-      ctx.beginPath(); ctx.arc(head[0], head[1], 15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      [foot, hip, sh, elbow].forEach((p) => drawJoint(p, true));
+      ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
-    ctx.fillStyle = 'rgba(0, 229, 255, 0.9)'; ctx.font = '600 12px "Segoe UI", sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText(`2D SCHEMATIC  •  ${phaseLabel}`, cx, h * 0.90);
+    function drawBench(x, y, bw, bh) {
+      ctx.fillStyle = 'rgba(0, 229, 255, 0.12)'; ctx.strokeStyle = '#00E5FF'; ctx.lineWidth = 2;
+      ctx.fillRect(x, y, bw, bh); ctx.strokeRect(x, y, bw, bh);
+    }
+
+    let label = exercise.replace(/_/g, ' ').toUpperCase();
+    if (exercise === 'pushup' || exercise === 'diamond_pushup') {
+      const drop = k * 54;
+      const foot = [cx - 115, floorY - 4], hip = [cx - 18, floorY - 62 + drop * 0.65], sh = [cx + 76, floorY - 94 + drop], hd = [cx + 112, floorY - 102 + drop], hand = [cx + (exercise === 'diamond_pushup' ? 68 : 82), floorY - 4], el = [cx + 56 - k * 14, floorY - 48 + drop * 0.55];
+      seg(foot, hip, false, 10); seg(hip, sh, true, 14); seg(sh, el, true, 10); seg(el, hand, true, 8); headCirc(hd);
+      [foot, hip, sh, el, hand].forEach((p, i) => jt(p, i >= 2));
+    } else if (exercise === 'incline_pushup') {
+      drawBench(cx + 52, floorY - 62, 68, 62);
+      const drop = k * 42;
+      const foot = [cx - 110, floorY - 4], hip = [cx - 24, floorY - 78 + drop * 0.6], sh = [cx + 58, floorY - 142 + drop], hd = [cx + 88, floorY - 160 + drop], hand = [cx + 72, floorY - 62], el = [cx + 46 - k * 12, floorY - 102 + drop * 0.6];
+      seg(foot, hip, false, 10); seg(hip, sh, true, 14); seg(sh, el, true, 10); seg(el, hand, true, 8); headCirc(hd);
+      [foot, hip, sh, el, hand].forEach((p, i) => jt(p, i >= 2));
+    } else if (exercise === 'pike_pushup') {
+      const drop = k * 44;
+      const foot = [cx - 102, floorY - 4], hip = [cx - 26, floorY - 160 + drop * 0.3], sh = [cx + 44 + k * 10, floorY - 82 + drop], hd = [cx + 70 + k * 12, floorY - 56 + drop], hand = [cx + 46, floorY - 4], el = [cx + 22 - k * 12, floorY - 44 + drop * 0.45];
+      seg(foot, hip, false, 10); seg(hip, sh, true, 14); seg(sh, el, true, 10); seg(el, hand, true, 8); headCirc(hd);
+      [foot, hip, sh, el, hand].forEach((p, i) => jt(p, i >= 2));
+    } else if (exercise === 'bench_dips') {
+      drawBench(cx - 116, floorY - 72, 66, 72);
+      const drop = k * 48;
+      const foot = [cx + 106, floorY - 4], knee = [cx + 44, floorY - 44 + drop * 0.3], hip = [cx - 16, floorY - 58 + drop], sh = [cx - 26, floorY - 134 + drop], hd = [cx - 24, floorY - 164 + drop], hand = [cx - 52, floorY - 72], el = [cx - 64 - k * 14, floorY - 104 + drop * 0.5];
+      seg(foot, knee, false, 9); seg(knee, hip, false, 11); seg(hip, sh, false, 13); seg(sh, el, true, 10); seg(el, hand, true, 8); headCirc(hd);
+      [sh, el, hand].forEach((p) => jt(p, true));
+    } else if (exercise === 'pullup' || exercise === 'chinup') {
+      const barY = h * 0.20;
+      ctx.strokeStyle = '#00E5FF'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(cx - 90, barY); ctx.lineTo(cx + 90, barY); ctx.stroke();
+      const rise = k * 78, shY = barY + 112 - rise, grip = exercise === 'chinup' ? 28 : 54;
+      const lH = [cx - grip, barY], rH = [cx + grip, barY], lS = [cx - 32, shY], rS = [cx + 32, shY];
+      const lE = [cx - grip - k * (exercise === 'chinup' ? 8 : 24), (barY + shY) * 0.5 + k * 20];
+      const rE = [cx + grip + k * (exercise === 'chinup' ? 8 : 24), (barY + shY) * 0.5 + k * 20];
+      const hip = [cx, shY + 86], fL = [cx - 14, shY + 170], fR = [cx + 14, shY + 170];
+      seg(lH, lE, true, 8); seg(lE, lS, true, 10); seg(rH, rE, true, 8); seg(rE, rS, true, 10);
+      seg(lS, rS, true, 12); seg([cx, shY], hip, true, 16); seg(hip, fL, false, 9); seg(hip, fR, false, 9);
+      headCirc([cx, shY - 26]);
+      [lH, rH, lE, rE, lS, rS].forEach((p) => jt(p, true));
+    } else if (exercise === 'inverted_row') {
+      const barY = floorY - 122;
+      ctx.strokeStyle = '#00E5FF'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(cx - 60, barY); ctx.lineTo(cx + 60, barY); ctx.stroke();
+      const pull = k * 54;
+      const foot = [cx + 112, floorY - 4], hip = [cx + 22, floorY - 46 - pull * 0.65], sh = [cx - 56, floorY - 72 - pull], hd = [cx - 90, floorY - 82 - pull], hand = [cx - 42, barY], el = [cx - 68, barY + 42 - pull * 0.4];
+      seg(foot, hip, false, 10); seg(hip, sh, true, 14); seg(sh, el, true, 10); seg(el, hand, true, 8); headCirc(hd);
+      [sh, el, hand].forEach((p) => jt(p, true));
+    } else if (exercise === 'bicep_curl' || exercise === 'lateral_raise') {
+      const foot = [cx, floorY - 4], hip = [cx, floorY - 110], sh = [cx, floorY - 208], hd = [cx, floorY - 240];
+      seg(foot, hip, false, 11); seg(hip, sh, false, 14); headCirc(hd);
+      if (exercise === 'bicep_curl') {
+        const el = [cx + 8, floorY - 142], hand = [cx + 8 + Math.sin(k * 2.1) * 48, floorY - 142 + Math.cos(k * 2.1) * 52];
+        seg(sh, el, true, 10); seg(el, hand, true, 9); jt(sh, false); jt(el, true); jt(hand, true);
+      } else {
+        const ang = 0.15 + k * 1.38;
+        const lH = [cx - Math.sin(ang) * 90, floorY - 208 + Math.cos(ang) * 90];
+        const rH = [cx + Math.sin(ang) * 90, floorY - 208 + Math.cos(ang) * 90];
+        seg(sh, lH, true, 9); seg(sh, rH, true, 9); jt(sh, true); jt(lH, true); jt(rH, true);
+      }
+    } else if (exercise === 'glute_bridge') {
+      const lift = k * 58;
+      const hd = [cx - 108, floorY - 18], sh = [cx - 72, floorY - 12], hip = [cx + 6, floorY - 14 - lift], kn = [cx + 66, floorY - 76 - lift * 0.2], foot = [cx + 92, floorY - 4];
+      seg(sh, hip, true, 14); seg(hip, kn, true, 12); seg(kn, foot, false, 10); headCirc(hd, 14);
+      [sh, hip, kn, foot].forEach((p, i) => jt(p, i === 1 || i === 2));
+    } else if (exercise === 'superman') {
+      const arch = k * 42;
+      const hand = [cx + 115, floorY - 14 - arch * 1.15], sh = [cx + 52, floorY - 12 - arch * 0.7], hip = [cx - 12, floorY - 10], foot = [cx - 112, floorY - 10 - arch];
+      seg(foot, hip, true, 11); seg(hip, sh, true, 14); seg(sh, hand, true, 8); headCirc([cx + 76, floorY - 26 - arch * 0.9], 14);
+      [foot, hip, sh, hand].forEach((p) => jt(p, true));
+    } else if (exercise === 'leg_raise') {
+      const ang = 0.14 + k * 1.40;
+      const hd = [cx - 105, floorY - 18], sh = [cx - 70, floorY - 12], hip = [cx + 8, floorY - 12];
+      const foot = [hip[0] + Math.cos(ang) * 112, hip[1] - Math.sin(ang) * 112];
+      seg(sh, hip, true, 14); seg(hip, foot, true, 11); headCirc(hd, 14);
+      [sh, hip, foot].forEach((p, i) => jt(p, i >= 1));
+    } else if (exercise === 'calf_raise') {
+      const lift = k * 28;
+      const toe = [cx + 18, floorY - 4], heel = [cx - 14, floorY - 4 - lift], kn = [cx, floorY - 82 - lift], hip = [cx, floorY - 160 - lift], sh = [cx, floorY - 240 - lift];
+      seg(toe, heel, true, 9); seg(heel, kn, true, 11); seg(kn, hip, false, 12); seg(hip, sh, false, 14); headCirc([cx, floorY - 270 - lift]);
+      [toe, heel, kn].forEach((p) => jt(p, true));
+    } else if (exercise === 'squat' || exercise === 'bulgarian_squat' || exercise === 'lunge') {
+      if (exercise === 'bulgarian_squat') drawBench(cx - 128, floorY - 56, 56, 56);
+      const drop = k * 66;
+      const foot = [cx + 22, floorY - 4], kn = [cx + 38 + k * 22, floorY - 78 + k * 8], hip = [cx - 14 - k * 34, floorY - 148 + drop], sh = [cx - 6 - k * 14, floorY - 234 + drop], hd = [cx - 2 - k * 10, floorY - 264 + drop];
+      if (exercise !== 'squat') {
+        const backKn = [cx - 56, floorY - 78 + drop * 0.9], backFt = [cx - 106, exercise === 'bulgarian_squat' ? floorY - 56 : floorY - 4];
+        seg(hip, backKn, false, 11); seg(backKn, backFt, false, 9);
+      }
+      seg(foot, kn, true, 10); seg(kn, hip, true, 14); seg(hip, sh, true, 14); headCirc(hd);
+      [foot, kn, hip, sh].forEach((p, i) => jt(p, i <= 2));
+    } else if (exercise === 'side_plank') {
+      const foot = [cx - 108, floorY - 6], hip = [cx - 6, floorY - 64], sh = [cx + 76, floorY - 96], el = [cx + 76, floorY - 6], topH = [cx + 76, floorY - 178];
+      seg(foot, hip, true, 11); seg(hip, sh, true, 15); seg(sh, el, true, 9); seg(sh, topH, false, 8); headCirc([cx + 108, floorY - 108], 14);
+      [foot, hip, sh, el].forEach((p) => jt(p, true));
+    } else {
+      // Forearm Plank & Burpee fallback
+      const foot = [cx - 118, floorY - 4], hip = [cx - 12, floorY - 46], sh = [cx + 76, floorY - 56], el = [cx + 74, floorY - 6], hand = [cx + 114, floorY - 6];
+      seg(foot, hip, true, 10); seg(hip, sh, true, 14); seg(sh, el, true, 9); seg(el, hand, false, 8); headCirc([cx + 112, floorY - 60]);
+      [foot, hip, sh, el].forEach((p) => jt(p, true));
+    }
+
+    ctx.fillStyle = 'rgba(0, 229, 255, 0.92)'; ctx.font = '700 12px "Segoe UI", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(`2D BIOMECHANICS  •  ${label}`, cx, h * 0.91);
   }
 
   global.SoloAnatomy = {
     engine: new SharedAnatomyEngine(),
     render2DSchematic,
-    MUSCLE_LIST
+    MUSCLE_LIST,
+    EXERCISE_CAMERA,
   };
 })(window);
