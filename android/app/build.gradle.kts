@@ -44,11 +44,11 @@ android {
 
     buildTypes {
         release {
-            // Permanent deterministic release keystore for Google Sign-In OAuth & seamless in-app upgrades
-            signingConfig = if (keystorePropertiesFile.exists()) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
+            // Permanent deterministic release keystore required (never fall back to debug signing!)
+            if (keystorePropertiesFile.exists()) {
+                signingConfig = signingConfigs.getByName("release")
+            } else if (gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }) {
+                throw GradleException("Missing android/key.properties! Refusing to build an unsigned or debug-signed release APK.")
             }
             isMinifyEnabled = false
             isShrinkResources = false
