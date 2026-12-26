@@ -4,18 +4,24 @@ import '../../../data/repositories/solo_repository.dart';
 import '../../../data/services/program_engine.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/anatomy_viewport.dart';
+import '../../core/widgets/solo_hud.dart';
 
-/// Flagship Layout 02 — Floating Callout Radar with Cinema 20-Muscle 3D Anatomy
+/// Flagship Monarch System Radar — Full-Bleed 20-Muscle 3D Anatomy +
+/// Live Hunter Status Header + Morning Readiness Gauge + Chamfered Quest Dock.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
     required this.repo,
     required this.onStartWorkout,
+    required this.onOpenDungeons,
+    required this.onOpenStatus,
     required this.onOpenChallenges,
   });
 
   final SoloRepository repo;
   final void Function({String? focusDemo}) onStartWorkout;
+  final VoidCallback onOpenDungeons;
+  final VoidCallback onOpenStatus;
   final VoidCallback onOpenChallenges;
 
   @override
@@ -25,7 +31,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   final AnatomyViewportController _viewer = AnatomyViewportController();
   String _layerMode = 'targets'; // targets | recovery
-  String _facing = 'front';      // front | back
+  String _facing = 'front'; // front | back
 
   static const Map<String, String> _muscleTitles = {
     'upper_chest': 'Upper Chest (Clavicular Pecs)',
@@ -50,21 +56,21 @@ class _HomeScreenState extends State<HomeScreen> {
     'calves': 'Calves (Gastrocnemius & Soleus)',
   };
 
-  Map<String, dynamic> _buildViewerState() {
+  Map<String, dynamic> _buildViewerState(SoloTokens solo) {
     final quest = widget.repo.currentQuest;
     final rec = widget.repo.recoveryMap;
     final exByMuscle = {for (final e in quest.exercises) e.muscleKey: e};
 
     final calloutsFront = <Map<String, dynamic>>[];
     final slotsFront = [
-      ('chest', 'CHEST', '#00e5ff', 0.23),
-      ('front_delts', 'FRONT DELTS', '#00e5ff', 0.14),
+      ('chest', 'CHEST', solo.accentHex, 0.23),
+      ('front_delts', 'FRONT DELTS', solo.accentHex, 0.14),
       ('side_delts', 'SIDE DELTS', '#38bdf8', 0.16),
-      ('biceps', 'BICEPS', '#00e5ff', 0.32),
-      ('upper_abs', 'UPPER ABS', '#00e5ff', 0.42),
-      ('lower_abs', 'LOWER ABS', '#00e5ff', 0.50),
+      ('biceps', 'BICEPS', solo.accentHex, 0.32),
+      ('upper_abs', 'UPPER ABS', solo.accentHex, 0.42),
+      ('lower_abs', 'LOWER ABS', solo.accentHex, 0.50),
       ('obliques', 'OBLIQUES', '#38bdf8', 0.52),
-      ('quads', 'QUADS', '#00e5ff', 0.64),
+      ('quads', 'QUADS', solo.accentHex, 0.64),
     ];
     for (final (key, lbl, color, yPct) in slotsFront) {
       final ex = exByMuscle[key];
@@ -96,7 +102,7 @@ class _HomeScreenState extends State<HomeScreen> {
         'sub': exByMuscle.containsKey('lats')
             ? '${exByMuscle['lats']!.sets}×${exByMuscle['lats']!.targetReps} ${exByMuscle['lats']!.name.split(" ").first}'
             : '${rec['lats'] ?? 72}% Rec',
-        'color': exByMuscle.containsKey('lats') ? '#00e5ff' : '#f59e0b',
+        'color': exByMuscle.containsKey('lats') ? solo.accentHex : '#f59e0b',
         'yPct': 0.29,
       },
       {
@@ -105,7 +111,7 @@ class _HomeScreenState extends State<HomeScreen> {
         'sub': exByMuscle.containsKey('triceps')
             ? '${exByMuscle['triceps']!.sets}×${exByMuscle['triceps']!.targetReps} Dips'
             : '${rec['triceps'] ?? 96}% Ready',
-        'color': exByMuscle.containsKey('triceps') ? '#00e5ff' : '#38bdf8',
+        'color': exByMuscle.containsKey('triceps') ? solo.accentHex : '#38bdf8',
         'yPct': 0.40,
       },
       {
@@ -114,7 +120,7 @@ class _HomeScreenState extends State<HomeScreen> {
         'sub': exByMuscle.containsKey('glutes')
             ? '${exByMuscle['glutes']!.sets}×${exByMuscle['glutes']!.targetReps} Bridges'
             : '${rec['glutes'] ?? 46}% Rec',
-        'color': exByMuscle.containsKey('glutes') ? '#00e5ff' : '#f43f5e',
+        'color': exByMuscle.containsKey('glutes') ? solo.accentHex : '#f43f5e',
         'yPct': 0.53,
       },
       {
@@ -123,7 +129,7 @@ class _HomeScreenState extends State<HomeScreen> {
         'sub': exByMuscle.containsKey('calves')
             ? '${exByMuscle['calves']!.sets}×${exByMuscle['calves']!.targetReps} Raises'
             : '${rec['calves'] ?? 66}% Rec',
-        'color': exByMuscle.containsKey('calves') ? '#00e5ff' : '#f59e0b',
+        'color': exByMuscle.containsKey('calves') ? solo.accentHex : '#f59e0b',
         'yPct': 0.69,
       },
     ];
@@ -131,7 +137,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final p = widget.repo.profile;
     return {
       'mode': _layerMode,
-      'clothMode': p.avatarAppearance, // anatomy | suit (X-Ray)
+      'clothMode': p.avatarAppearance,
       'sex': p.sex,
       'exercise': 'idle',
       'showCallouts': true,
@@ -146,7 +152,135 @@ class _HomeScreenState extends State<HomeScreen> {
     };
   }
 
+  void _openReadinessSheet() {
+    final solo = context.solo;
+    int sleep = widget.repo.todayReadiness?.sleepScore ?? 4;
+    int energy = widget.repo.todayReadiness?.energyScore ?? 4;
+    int soreness = widget.repo.todayReadiness?.sorenessScore ?? 4;
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: solo.panel,
+      shape: RoundedRectangleBorder(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        side: BorderSide(color: solo.borderBright),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModal) {
+          final rawPct = (((sleep * 0.4 + energy * 0.35 + soreness * 0.25) / 5.0) * 100).round();
+          final color = rawPct >= 75
+              ? SoloColors.emerald
+              : (rawPct >= 50 ? SoloColors.amber : SoloColors.crimson);
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 42,
+                    height: 4,
+                    decoration: BoxDecoration(color: SoloColors.textDim, borderRadius: BorderRadius.circular(99)),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('[ DAILY BIOMETRIC CHECK-IN ]', style: SoloText.label(10.5, color: solo.accent)),
+                          const SizedBox(height: 2),
+                          Text('Combat Readiness Scan', style: SoloText.display(22)),
+                        ],
+                      ),
+                    ),
+                    ReadinessGauge(
+                      progress: rawPct / 100,
+                      centerText: '$rawPct%',
+                      subText: 'READY',
+                      color: color,
+                      size: 68,
+                      strokeWidth: 5.5,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                _ScoreRow(
+                  label: 'SLEEP QUALITY',
+                  value: sleep,
+                  lowLabel: 'Poor',
+                  highLabel: 'Deep 8h+',
+                  accent: solo.accent,
+                  onPick: (v) => setModal(() => sleep = v),
+                ),
+                const SizedBox(height: 10),
+                _ScoreRow(
+                  label: 'ENERGY & DRIVE',
+                  value: energy,
+                  lowLabel: 'Drained',
+                  highLabel: 'Electric',
+                  accent: solo.accent,
+                  onPick: (v) => setModal(() => energy = v),
+                ),
+                const SizedBox(height: 10),
+                _ScoreRow(
+                  label: 'MUSCLE FRESHNESS',
+                  value: soreness,
+                  lowLabel: 'Sore',
+                  highLabel: 'Fresh',
+                  accent: solo.accent,
+                  onPick: (v) => setModal(() => soreness = v),
+                ),
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TactileSystemButton(
+                        label: 'CALIBRATE READINESS',
+                        accentColor: color,
+                        onPressed: () async {
+                          Navigator.pop(ctx);
+                          await widget.repo.submitDailyReadiness(
+                            sleepScore: sleep,
+                            energyScore: energy,
+                            sorenessScore: soreness,
+                          );
+                        },
+                      ),
+                    ),
+                    if (rawPct < 55) ...[
+                      const SizedBox(width: 8),
+                      TactileSystemButton(
+                        label: 'AI TRIM',
+                        compact: true,
+                        filled: false,
+                        accentColor: SoloColors.amber,
+                        onPressed: () async {
+                          Navigator.pop(ctx);
+                          await widget.repo.submitDailyReadiness(
+                            sleepScore: sleep,
+                            energyScore: energy,
+                            sorenessScore: soreness,
+                          );
+                          await widget.repo.applyAiAdaptation('energy');
+                        },
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   void _openMuscleInspector(String muscleKey) {
+    final solo = context.solo;
     final quest = widget.repo.currentQuest;
     final rec = widget.repo.recoveryMap[muscleKey] ?? 95;
     final matched = quest.exercises.where((e) => e.muscleKey == muscleKey).toList();
@@ -155,7 +289,6 @@ class _HomeScreenState extends State<HomeScreen> {
         ? SoloColors.crimson
         : (rec < 85 ? SoloColors.amber : SoloColors.emerald);
 
-    // Every single one of the 20 muscles maps directly to its TRUE matching 3D exercise!
     final demoKey = matched.isNotEmpty
         ? matched.first.demoKey
         : ProgramEngine.bestDemoForMuscle(muscleKey);
@@ -171,13 +304,13 @@ class _HomeScreenState extends State<HomeScreen> {
 
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: SoloColors.panel,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        side: BorderSide(color: SoloColors.borderBright),
+      backgroundColor: solo.panel,
+      shape: RoundedRectangleBorder(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        side: BorderSide(color: solo.borderBright),
       ),
       builder: (ctx) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 26),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -186,36 +319,44 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Container(
                 width: 40,
                 height: 4,
-                decoration: BoxDecoration(
-                  color: SoloColors.textDim,
-                  borderRadius: BorderRadius.circular(99),
-                ),
-              ),
-            ),
-            const SizedBox(height: 14),
-            Text(
-              '${isPrimary ? "TODAY'S PRIMARY TARGET" : "20-MUSCLE RECOVERY SCAN"}  •  $rec% RECOVERED',
-              style: TextStyle(
-                color: recColor,
-                fontSize: 11,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 1.1,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              _muscleTitles[muscleKey] ?? muscleKey.toUpperCase(),
-              style: const TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w800,
-                color: SoloColors.textMain,
+                decoration: BoxDecoration(color: SoloColors.textDim, borderRadius: BorderRadius.circular(99)),
               ),
             ),
             const SizedBox(height: 14),
             Row(
               children: [
                 Expanded(
-                  child: _MetricTile(label: 'PERSONAL RECORD', value: prText, accent: SoloColors.cyan),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        isPrimary ? '[ TODAY\'S PRIMARY TARGET ]' : '[ 20-MUSCLE RECOVERY SCAN ]',
+                        style: SoloText.label(10.5, color: recColor),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        _muscleTitles[muscleKey] ?? muscleKey.toUpperCase(),
+                        style: SoloText.display(21, height: 1.1),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                ReadinessGauge(
+                  progress: rec / 100.0,
+                  centerText: '$rec%',
+                  subText: 'REC',
+                  color: recColor,
+                  size: 64,
+                  strokeWidth: 5.5,
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: _MetricTile(label: 'PERSONAL RECORD', value: prText, accent: solo.accent),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -224,49 +365,40 @@ class _HomeScreenState extends State<HomeScreen> {
                     value: matched.isNotEmpty
                         ? '${matched.first.sets}×${matched.first.targetReps} ${matched.first.unit}'
                         : 'Resting',
-                    accent: matched.isNotEmpty ? SoloColors.violet : SoloColors.textMuted,
+                    accent: matched.isNotEmpty ? solo.secondary : SoloColors.textMuted,
                   ),
                 ),
               ],
             ),
             if (matched.isNotEmpty) ...[
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               Text(
-                'Exercise: ${matched.first.name} (${matched.first.completedSets}/${matched.first.sets} sets done)',
-                style: const TextStyle(color: SoloColors.textMuted, fontSize: 13),
+                'Active Exercise: ${matched.first.name} (${matched.first.completedSets}/${matched.first.sets} sets done)',
+                style: SoloText.body(12.5, color: SoloColors.textMuted),
               ),
             ],
-            const SizedBox(height: 18),
+            const SizedBox(height: 16),
             Row(
               children: [
                 Expanded(
-                  child: ElevatedButton.icon(
+                  child: TactileSystemButton(
+                    label: '3D DEMO & TRAIN',
+                    icon: Icons.play_arrow_rounded,
                     onPressed: () {
                       Navigator.pop(ctx);
                       widget.onStartWorkout(focusDemo: demoKey);
                     },
-                    icon: const Icon(Icons.play_arrow_rounded),
-                    label: const Text('3D DEMO & TRAIN'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: SoloColors.cyan,
-                      foregroundColor: SoloColors.voidBg,
-                      padding: const EdgeInsets.symmetric(vertical: 13),
-                      textStyle: const TextStyle(fontWeight: FontWeight.w800, letterSpacing: 0.8),
-                    ),
                   ),
                 ),
                 const SizedBox(width: 10),
-                OutlinedButton(
+                TactileSystemButton(
+                  label: 'AI SWAP',
+                  filled: false,
+                  compact: true,
                   onPressed: () {
                     Navigator.pop(ctx);
                     _openAiSwapSheet();
                   },
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: SoloColors.cyan,
-                    side: const BorderSide(color: SoloColors.borderBright),
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-                  ),
-                  child: const Text('AI SWAP', style: TextStyle(fontWeight: FontWeight.w700)),
                 ),
               ],
             ),
@@ -277,12 +409,13 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _openAiSwapSheet() {
+    final solo = context.solo;
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: SoloColors.panel,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        side: BorderSide(color: SoloColors.borderBright),
+      backgroundColor: solo.panel,
+      shape: RoundedRectangleBorder(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        side: BorderSide(color: solo.borderBright),
       ),
       builder: (ctx) => Padding(
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
@@ -290,22 +423,17 @@ class _HomeScreenState extends State<HomeScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'AI SYSTEM COACH',
-              style: TextStyle(color: SoloColors.cyan, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.4),
-            ),
+            Text('[ AI SYSTEM COACH ]', style: SoloText.label(10.5, color: solo.accent)),
+            const SizedBox(height: 3),
+            Text('Adapt Today\'s Session Live', style: SoloText.display(22)),
             const SizedBox(height: 4),
-            const Text(
-              'Adapt Today\'s Session Live',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              'Adjust today\'s exercises safely without breaking your progressive overload or streak.',
-              style: TextStyle(color: SoloColors.textMuted, fontSize: 12.5),
+            Text(
+              'Adjust today\'s prescription safely without breaking progressive overload or your streak.',
+              style: SoloText.body(12.5, color: SoloColors.textMuted),
             ),
             const SizedBox(height: 14),
             _AiOptionTile(
+              icon: Icons.healing_rounded,
               title: 'Wrist Feels Tight / Sensitive',
               subtitle: 'Swaps to neutral/knuckle pressing & forearm extensions',
               onTap: () {
@@ -315,8 +443,9 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             const SizedBox(height: 8),
             _AiOptionTile(
+              icon: Icons.bolt_rounded,
               title: 'Only Have 15 Minutes Today',
-              subtitle: 'Compresses into high-density supersets (keeps ~85% stimulus)',
+              subtitle: 'Compresses into high-density supersets (~85% stimulus)',
               onTap: () {
                 Navigator.pop(ctx);
                 widget.repo.applyAiAdaptation('time');
@@ -324,6 +453,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             const SizedBox(height: 8),
             _AiOptionTile(
+              icon: Icons.bedtime_rounded,
               title: 'Low Sleep / Feeling Drained',
               subtitle: 'Trims volume 25% & adds +20s rest to protect recovery',
               onTap: () {
@@ -339,51 +469,115 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final solo = context.solo;
     final quest = widget.repo.currentQuest;
     final prReady = widget.repo.prTrial.isTrialReady;
     final isAnatomy = widget.repo.profile.avatarAppearance == 'anatomy';
+    final status = widget.repo.hunterStatus;
+    final readiness = widget.repo.effectiveReadinessPct;
+    final readinessColor = readiness >= 75
+        ? SoloColors.emerald
+        : (readiness >= 55 ? SoloColors.amber : SoloColors.crimson);
 
     return SafeArea(
       bottom: false,
       child: Column(
         children: [
+          // Top Tactical Hunter Status + Mode Header
           Padding(
-            padding: const EdgeInsets.fromLTRB(18, 10, 18, 4),
+            padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
             child: Row(
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'DAY ${quest.dayNumber}  •  ${widget.repo.streakDays}D STREAK  •  20 MUSCLES',
-                        style: const TextStyle(
-                          color: SoloColors.textMuted,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 1.2,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        quest.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 19,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.6,
-                        ),
-                      ),
-                    ],
+                GestureDetector(
+                  onTap: widget.onOpenStatus,
+                  child: HexRankCrest(
+                    rankLetter: status.rank.letter,
+                    color: status.rank.color,
+                    size: 46,
                   ),
                 ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: GestureDetector(
+                    onTap: widget.onOpenStatus,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Text(
+                              'LV.${status.level}',
+                              style: SoloText.mono(11, color: status.rank.color),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              '• DAY ${quest.dayNumber} • 🔥${widget.repo.streakDays}D',
+                              style: SoloText.label(10, color: SoloColors.textMuted, letterSpacing: 1.0),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 1),
+                        Text(
+                          quest.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: SoloText.display(20, letterSpacing: 1.0, height: 1.05),
+                        ),
+                        const SizedBox(height: 4),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(99),
+                          child: LinearProgressIndicator(
+                            value: status.levelProgress,
+                            minHeight: 3.5,
+                            color: solo.accent,
+                            backgroundColor: Colors.white12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                // Readiness Pill -> Opens Morning Check-in
+                GestureDetector(
+                  onTap: () {
+                    if (solo.hapticsEnabled) HapticFeedback.selectionClick();
+                    _openReadinessSheet();
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: solo.obsidian.withValues(alpha: 0.9),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: readinessColor.withValues(alpha: 0.65)),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text('$readiness%', style: SoloText.mono(12, color: readinessColor, height: 1.0)),
+                        Text(
+                          widget.repo.hasCheckedInToday ? 'READY' : 'CHECK',
+                          style: SoloText.label(8.5, color: SoloColors.textMuted, letterSpacing: 0.8),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // Layer Toggle Row + Optional AI Note
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 2, 14, 2),
+            child: Row(
+              children: [
                 Container(
                   padding: const EdgeInsets.all(3),
                   decoration: BoxDecoration(
-                    color: SoloColors.obsidian,
+                    color: solo.obsidian,
                     borderRadius: BorderRadius.circular(99),
-                    border: Border.all(color: SoloColors.borderDim),
+                    border: Border.all(color: solo.borderDim),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -391,7 +585,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       _LayerChip(
                         label: 'TARGETS',
                         active: _layerMode == 'targets',
-                        activeColor: SoloColors.cyan,
+                        activeColor: solo.accent,
                         onTap: () => setState(() => _layerMode = 'targets'),
                       ),
                       _LayerChip(
@@ -403,48 +597,70 @@ class _HomeScreenState extends State<HomeScreen> {
                     ],
                   ),
                 ),
+                const Spacer(),
+                GestureDetector(
+                  onTap: widget.onOpenDungeons,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: solo.secondary.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(99),
+                      border: Border.all(color: solo.secondary.withValues(alpha: 0.6)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.local_fire_department_rounded, size: 13, color: solo.secondary),
+                        const SizedBox(width: 4),
+                        Text('DUNGEON GATES', style: SoloText.label(10, color: Colors.white, letterSpacing: 1.0)),
+                      ],
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
 
           if (quest.aiAdaptationNote != null)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
               child: Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                 decoration: BoxDecoration(
-                  color: SoloColors.emerald.withValues(alpha: 0.14),
+                  color: SoloColors.emerald.withValues(alpha: 0.13),
                   borderRadius: BorderRadius.circular(9),
-                  border: Border.all(color: SoloColors.emerald.withValues(alpha: 0.4)),
+                  border: Border.all(color: SoloColors.emerald.withValues(alpha: 0.45)),
                 ),
                 child: Text(
                   '✦ ${quest.aiAdaptationNote}',
-                  style: const TextStyle(color: Color(0xFFA7F3D0), fontSize: 11.5, fontWeight: FontWeight.w600),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: SoloText.body(11.5, color: const Color(0xFFA7F3D0), weight: FontWeight.w600),
                 ),
               ),
             ),
 
-          // Full-Bleed Cinema 20-Muscle 3D Anatomy Centerpiece + Dynamic Callouts
+          // Full-Bleed Cinema 20-Muscle 3D Anatomy Stage + Floating Stage Pills
           Expanded(
             child: Stack(
               children: [
                 AnatomyViewport(
                   controller: _viewer,
-                  initialState: _buildViewerState(),
+                  initialState: _buildViewerState(solo),
                   onMuscleTap: _openMuscleInspector,
                 ),
                 Positioned(
-                  bottom: 10,
+                  bottom: 8,
                   left: 0,
                   right: 0,
                   child: Center(
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                       decoration: BoxDecoration(
-                        color: SoloColors.obsidian.withValues(alpha: 0.84),
+                        color: solo.obsidian.withValues(alpha: 0.88),
                         borderRadius: BorderRadius.circular(99),
-                        border: Border.all(color: Colors.white12),
+                        border: Border.all(color: solo.borderDim),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -452,8 +668,9 @@ class _HomeScreenState extends State<HomeScreen> {
                           _StagePill(
                             label: 'FRONT',
                             active: _facing == 'front',
+                            accent: solo.accent,
                             onTap: () {
-                              HapticFeedback.selectionClick();
+                              if (solo.hapticsEnabled) HapticFeedback.selectionClick();
                               setState(() => _facing = 'front');
                               _viewer.snapAngle('front');
                             },
@@ -461,8 +678,9 @@ class _HomeScreenState extends State<HomeScreen> {
                           _StagePill(
                             label: 'BACK 180°',
                             active: _facing == 'back',
+                            accent: solo.accent,
                             onTap: () {
-                              HapticFeedback.selectionClick();
+                              if (solo.hapticsEnabled) HapticFeedback.selectionClick();
                               setState(() => _facing = 'back');
                               _viewer.snapAngle('back');
                             },
@@ -470,9 +688,9 @@ class _HomeScreenState extends State<HomeScreen> {
                           _StagePill(
                             label: isAnatomy ? 'ANATOMY' : 'SUIT X-RAY',
                             active: true,
-                            textColor: SoloColors.cyan,
+                            accent: solo.accent,
                             onTap: () {
-                              HapticFeedback.selectionClick();
+                              if (solo.hapticsEnabled) HapticFeedback.selectionClick();
                               widget.repo.setAvatarAppearance(isAnatomy ? 'suit' : 'anatomy');
                             },
                           ),
@@ -481,7 +699,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                 ? 'RIVALS'
                                 : 'RANK #${widget.repo.challenges.first.myRank()}',
                             active: false,
-                            textColor: const Color(0xFFD8B4FE),
+                            accent: solo.secondary,
+                            textColor: solo.secondary,
                             onTap: widget.onOpenChallenges,
                           ),
                         ],
@@ -493,125 +712,163 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
 
-          // Floating Glass Bottom Quest Dock (Layout 02)
-          Container(
-            margin: const EdgeInsets.fromLTRB(14, 0, 14, 12),
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: SoloColors.panel.withValues(alpha: 0.92),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: SoloColors.borderDim),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.55),
-                  blurRadius: 24,
-                  offset: const Offset(0, 8),
-                ),
-              ],
-            ),
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${quest.exercises.length} Exercises  •  ${quest.estimatedMinutes} min  •  ${quest.completedSets}/${quest.totalSets} sets',
-                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            prReady
-                                ? '⚡ PR TRIAL UNLOCKED (Monthly / Easy Streak)'
-                                : 'NEXT MONTHLY PR TRIAL: ${widget.repo.prTrial.daysUntilMonthly} DAYS',
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 0.8,
-                              color: prReady ? SoloColors.violet : SoloColors.textMuted,
+          // Chamfered Holographic Bottom Quest Dock (above FloatingSystemDock)
+          Padding(
+            padding: EdgeInsets.fromLTRB(12, 0, 12, MediaQuery.of(context).padding.bottom + 80),
+            child: SystemWindowCard(
+              highlighted: prReady || quest.isCleared,
+              accentColor: quest.isCleared
+                  ? SoloColors.emerald
+                  : (prReady ? solo.secondary : solo.accent),
+              chamfer: 14,
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${quest.exercises.length} MOVES  •  ${quest.estimatedMinutes} MIN  •  ${quest.completedSets}/${quest.totalSets} SETS',
+                              style: SoloText.mono(11, color: SoloColors.textMain),
                             ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Row(
-                      children: quest.exercises
-                          .map(
-                            (e) => Container(
-                              width: 12,
-                              height: 4,
-                              margin: const EdgeInsets.only(left: 4),
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(99),
-                                color: e.isCompleted
-                                    ? SoloColors.violet
-                                    : (e.completedSets > 0 ? SoloColors.cyan : Colors.white12),
+                            const SizedBox(height: 2),
+                            Text(
+                              prReady
+                                  ? '⚡ PR TRIAL UNLOCKED — TEST YOUR MAX'
+                                  : 'NEXT MONTHLY PR TRIAL: ${widget.repo.prTrial.daysUntilMonthly} DAYS',
+                              style: SoloText.label(
+                                10,
+                                color: prReady ? solo.secondary : SoloColors.textMuted,
                               ),
                             ),
-                          )
-                          .toList(),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: ElevatedButton(
-                        onPressed: quest.isCleared
-                            ? () => widget.repo.advanceToNextDayQuest()
-                            : () => widget.onStartWorkout(),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: quest.isCleared
-                              ? SoloColors.violet
-                              : SoloColors.cyan.withValues(alpha: 0.22),
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(13),
-                            side: BorderSide(
-                              color: quest.isCleared ? SoloColors.violet : SoloColors.cyan,
-                            ),
-                          ),
-                          textStyle: const TextStyle(
-                            fontWeight: FontWeight.w800,
-                            fontSize: 13.5,
-                            letterSpacing: 1.3,
-                          ),
-                        ),
-                        child: Text(quest.isCleared ? 'NEXT DAY QUEST →' : 'START DAILY QUEST'),
-                      ),
-                    ),
-                    const SizedBox(width: 9),
-                    InkWell(
-                      onTap: widget.repo.isBusyAction ? null : _openAiSwapSheet,
-                      borderRadius: BorderRadius.circular(13),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-                        decoration: BoxDecoration(
-                          color: SoloColors.panelElevated,
-                          borderRadius: BorderRadius.circular(13),
-                          border: Border.all(color: Colors.white12),
-                        ),
-                        child: const Text(
-                          '✦ AI',
-                          style: TextStyle(
-                            color: SoloColors.cyan,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 12.5,
-                          ),
+                          ],
                         ),
                       ),
-                    ),
-                  ],
-                ),
-              ],
+                      Row(
+                        children: quest.exercises
+                            .map(
+                              (e) => Container(
+                                width: 14,
+                                height: 5,
+                                margin: const EdgeInsets.only(left: 4),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(2),
+                                  color: e.isCompleted
+                                      ? solo.secondary
+                                      : (e.completedSets > 0 ? solo.accent : Colors.white12),
+                                  boxShadow: (e.isCompleted || e.completedSets > 0)
+                                      ? [
+                                          BoxShadow(
+                                            color: (e.isCompleted ? solo.secondary : solo.accent)
+                                                .withValues(alpha: 0.6),
+                                            blurRadius: 6,
+                                          ),
+                                        ]
+                                      : null,
+                                ),
+                              ),
+                            )
+                            .toList(),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 11),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TactileSystemButton(
+                          label: quest.isCleared ? 'NEXT DAY QUEST →' : 'START DAILY QUEST',
+                          icon: quest.isCleared ? Icons.fast_forward_rounded : Icons.play_arrow_rounded,
+                          accentColor: quest.isCleared ? SoloColors.emerald : solo.accent,
+                          onPressed: quest.isCleared
+                              ? () => widget.repo.advanceToNextDayQuest()
+                              : () => widget.onStartWorkout(),
+                        ),
+                      ),
+                      const SizedBox(width: 9),
+                      TactileSystemButton(
+                        label: '✦ AI',
+                        compact: true,
+                        filled: false,
+                        accentColor: solo.accent,
+                        onPressed: widget.repo.isBusyAction ? null : _openAiSwapSheet,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ],
       ),
+    );
+  }
+}
+
+class _ScoreRow extends StatelessWidget {
+  const _ScoreRow({
+    required this.label,
+    required this.value,
+    required this.lowLabel,
+    required this.highLabel,
+    required this.accent,
+    required this.onPick,
+  });
+
+  final String label;
+  final int value;
+  final String lowLabel;
+  final String highLabel;
+  final Color accent;
+  final ValueChanged<int> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final solo = context.solo;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(label, style: SoloText.label(10.5, color: SoloColors.textMain)),
+            Text('$lowLabel → $highLabel', style: SoloText.body(10.5, color: SoloColors.textDim)),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Row(
+          children: List.generate(5, (i) {
+            final score = i + 1;
+            final active = score == value;
+            return Expanded(
+              child: GestureDetector(
+                onTap: () {
+                  if (solo.hapticsEnabled) HapticFeedback.selectionClick();
+                  onPick(score);
+                },
+                child: AnimatedContainer(
+                  duration: solo.reducedMotion ? Duration.zero : const Duration(milliseconds: 140),
+                  margin: EdgeInsets.only(right: i < 4 ? 6 : 0),
+                  padding: const EdgeInsets.symmetric(vertical: 9),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: active ? accent.withValues(alpha: 0.24) : solo.obsidian,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: active ? accent : Colors.white12),
+                  ),
+                  child: Text(
+                    '$score',
+                    style: SoloText.mono(13, color: active ? Colors.white : SoloColors.textMuted),
+                  ),
+                ),
+              ),
+            );
+          }),
+        ),
+      ],
     );
   }
 }
@@ -633,19 +890,18 @@ class _LayerChip extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        duration: context.solo.reducedMotion ? Duration.zero : const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
         decoration: BoxDecoration(
           color: active ? activeColor : Colors.transparent,
           borderRadius: BorderRadius.circular(99),
         ),
         child: Text(
           label,
-          style: TextStyle(
+          style: SoloText.label(
+            10,
             color: active ? SoloColors.voidBg : SoloColors.textMuted,
-            fontSize: 10,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 0.6,
+            letterSpacing: 1.0,
           ),
         ),
       ),
@@ -657,11 +913,13 @@ class _StagePill extends StatelessWidget {
   const _StagePill({
     required this.label,
     required this.active,
+    required this.accent,
     required this.onTap,
     this.textColor,
   });
   final String label;
   final bool active;
+  final Color accent;
   final VoidCallback onTap;
   final Color? textColor;
 
@@ -672,16 +930,15 @@ class _StagePill extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
-          color: active ? SoloColors.cyan.withValues(alpha: 0.2) : Colors.transparent,
+          color: active ? accent.withValues(alpha: 0.20) : Colors.transparent,
           borderRadius: BorderRadius.circular(99),
         ),
         child: Text(
           label,
-          style: TextStyle(
-            color: active ? SoloColors.cyan : (textColor ?? SoloColors.textMuted),
-            fontSize: 10.5,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 0.7,
+          style: SoloText.label(
+            10.5,
+            color: active ? accent : (textColor ?? SoloColors.textMuted),
+            letterSpacing: 0.9,
           ),
         ),
       ),
@@ -697,19 +954,20 @@ class _MetricTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final solo = context.solo;
     return Container(
       padding: const EdgeInsets.all(11),
       decoration: BoxDecoration(
-        color: SoloColors.obsidian,
+        color: solo.obsidian,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: SoloColors.borderDim),
+        border: Border.all(color: solo.borderDim),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: const TextStyle(color: SoloColors.textMuted, fontSize: 9.5, fontWeight: FontWeight.w700, letterSpacing: 0.8)),
-          const SizedBox(height: 4),
-          Text(value, style: TextStyle(color: accent, fontSize: 13.5, fontWeight: FontWeight.w800)),
+          Text(label, style: SoloText.label(9.5, color: SoloColors.textMuted)),
+          const SizedBox(height: 3),
+          Text(value, style: SoloText.mono(13, color: accent)),
         ],
       ),
     );
@@ -717,13 +975,20 @@ class _MetricTile extends StatelessWidget {
 }
 
 class _AiOptionTile extends StatelessWidget {
-  const _AiOptionTile({required this.title, required this.subtitle, required this.onTap});
+  const _AiOptionTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+  final IconData icon;
   final String title;
   final String subtitle;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final solo = context.solo;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(14),
@@ -731,16 +996,25 @@ class _AiOptionTile extends StatelessWidget {
         width: double.infinity,
         padding: const EdgeInsets.all(13),
         decoration: BoxDecoration(
-          color: SoloColors.obsidian,
+          color: solo.obsidian,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: SoloColors.borderDim),
+          border: Border.all(color: solo.borderDim),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Row(
           children: [
-            Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
-            const SizedBox(height: 3),
-            Text(subtitle, style: const TextStyle(color: SoloColors.textMuted, fontSize: 11.5)),
+            Icon(icon, color: solo.accent, size: 22),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: SoloText.body(14, weight: FontWeight.w700)),
+                  const SizedBox(height: 2),
+                  Text(subtitle, style: SoloText.body(11.5, color: SoloColors.textMuted)),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right_rounded, color: SoloColors.textDim),
           ],
         ),
       ),

@@ -3,8 +3,9 @@ import '../../../data/repositories/solo_repository.dart';
 import '../../../data/services/program_engine.dart';
 import '../../../domain/models/athlete_profile.dart';
 import '../../core/theme.dart';
+import '../../core/widgets/solo_hud.dart';
 
-/// Streamlined 2-Step Onboarding (Biometrics/Goals + Awakening Max Test) — zero photo upload clutter!
+/// Streamlined 2-Step Monarch System Calibration (Biometrics/Goals + Awakening Max Test).
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({
     super.key,
@@ -81,61 +82,65 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final solo = context.solo;
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          widget.isEditMode ? 'EDIT PROFILE & PROGRAM' : 'SYSTEM INITIALIZATION',
-          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, letterSpacing: 1.2),
+          widget.isEditMode ? 'RECALIBRATE SYSTEM' : 'SYSTEM INITIALIZATION',
+          style: SoloText.display(19, letterSpacing: 1.6),
         ),
       ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-              child: Row(
-                children: [
-                  _StepTab(
-                    label: '1. Biometrics & Goals',
-                    active: _step == 0,
-                    onTap: () => setState(() => _step = 0),
-                  ),
-                  const SizedBox(width: 8),
-                  _StepTab(
-                    label: '2. Awakening Max Test',
-                    active: _step == 1,
-                    onTap: () {
-                      _syncNumbersFromFields();
-                      setState(() => _step = 1);
-                    },
-                  ),
-                ],
+      body: HolographicBackdrop(
+        child: SafeArea(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                child: Row(
+                  children: [
+                    _StepTab(
+                      label: '1. BIOMETRICS & GOALS',
+                      active: _step == 0,
+                      accent: solo.accent,
+                      onTap: () => setState(() => _step = 0),
+                    ),
+                    const SizedBox(width: 8),
+                    _StepTab(
+                      label: '2. AWAKENING MAX TEST',
+                      active: _step == 1,
+                      accent: solo.accent,
+                      onTap: () {
+                        _syncNumbersFromFields();
+                        setState(() => _step = 1);
+                      },
+                    ),
+                  ],
+                ),
               ),
-            ),
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
-                child: _step == 0 ? _buildStepIntake() : _buildStepMaxTest(),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
+                  child: _step == 0 ? _buildStepIntake(solo) : _buildStepMaxTest(solo),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildStepIntake() {
+  Widget _buildStepIntake(SoloTokens solo) {
     final bmi = _draft.bmi.toStringAsFixed(1);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('SMART FULL INTAKE', style: TextStyle(color: SoloColors.cyan, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.3)),
-        const SizedBox(height: 4),
-        const Text('Biometrics, Goals & Joint Safety', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+        Text('[ SMART FULL INTAKE ]', style: SoloText.label(10.5, color: solo.accent)),
+        Text('Biometrics, Goals & Joint Safety', style: SoloText.display(22)),
         const SizedBox(height: 14),
         TextField(
           controller: _nameCtrl,
-          decoration: const InputDecoration(labelText: 'Athlete Name (shown on Challenge boards)'),
+          decoration: const InputDecoration(labelText: 'Hunter Name (shown on Challenge boards)'),
           onChanged: (_) => _syncNumbersFromFields(),
         ),
         const SizedBox(height: 10),
@@ -174,17 +179,33 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           width: double.infinity,
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
-            color: SoloColors.cyan.withValues(alpha: 0.08),
+            color: solo.accent.withValues(alpha: 0.08),
             borderRadius: BorderRadius.circular(11),
-            border: Border.all(color: SoloColors.borderDim),
+            border: Border.all(color: solo.borderDim),
           ),
           child: Text(
             'BMI $bmi • Bodyweight joint load & tendon volume auto-tuned from height & weight.',
-            style: const TextStyle(color: SoloColors.cyan, fontSize: 11.5, fontWeight: FontWeight.w600),
+            style: SoloText.mono(11, color: solo.accent),
           ),
         ),
         const SizedBox(height: 14),
-        const Text('PRIMARY GOAL', style: TextStyle(color: SoloColors.textMuted, fontSize: 10.5, fontWeight: FontWeight.w700)),
+        Text('3D ANATOMY RIG', style: SoloText.label(10.5, color: SoloColors.textMuted)),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          children: ['Male', 'Female'].map((s) {
+            final sel = _draft.sex == s;
+            return ChoiceChip(
+              label: Text(s),
+              selected: sel,
+              selectedColor: solo.accent,
+              labelStyle: SoloText.body(12.5, color: sel ? SoloColors.voidBg : SoloColors.textMain, weight: FontWeight.w700),
+              onSelected: (_) => setState(() => _draft = _draft.copyWith(sex: s)),
+            );
+          }).toList(),
+        ),
+        const SizedBox(height: 14),
+        Text('PRIMARY GOAL', style: SoloText.label(10.5, color: SoloColors.textMuted)),
         const SizedBox(height: 6),
         Wrap(
           spacing: 7,
@@ -194,14 +215,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             return ChoiceChip(
               label: Text(g),
               selected: sel,
-              selectedColor: SoloColors.cyan,
-              labelStyle: TextStyle(color: sel ? SoloColors.voidBg : SoloColors.textMain, fontWeight: FontWeight.w700),
+              selectedColor: solo.accent,
+              labelStyle: SoloText.body(12, color: sel ? SoloColors.voidBg : SoloColors.textMain, weight: FontWeight.w700),
               onSelected: (_) => setState(() => _draft = _draft.copyWith(primaryGoal: g)),
             );
           }).toList(),
         ),
         const SizedBox(height: 14),
-        const Text('TRAINING DAYS / WEEK', style: TextStyle(color: SoloColors.textMuted, fontSize: 10.5, fontWeight: FontWeight.w700)),
+        Text('TRAINING DAYS / WEEK', style: SoloText.label(10.5, color: SoloColors.textMuted)),
         const SizedBox(height: 6),
         Wrap(
           spacing: 7,
@@ -210,14 +231,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             return ChoiceChip(
               label: Text('$d Days'),
               selected: sel,
-              selectedColor: SoloColors.cyan,
-              labelStyle: TextStyle(color: sel ? SoloColors.voidBg : SoloColors.textMain, fontWeight: FontWeight.w700),
+              selectedColor: solo.accent,
+              labelStyle: SoloText.body(12, color: sel ? SoloColors.voidBg : SoloColors.textMain, weight: FontWeight.w700),
               onSelected: (_) => setState(() => _draft = _draft.copyWith(daysPerWeek: d)),
             );
           }).toList(),
         ),
         const SizedBox(height: 14),
-        const Text('AVAILABLE GEAR (+ BODYWEIGHT)', style: TextStyle(color: SoloColors.textMuted, fontSize: 10.5, fontWeight: FontWeight.w700)),
+        Text('AVAILABLE GEAR (+ BODYWEIGHT)', style: SoloText.label(10.5, color: SoloColors.textMuted)),
         const SizedBox(height: 6),
         Wrap(
           spacing: 7,
@@ -227,8 +248,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             return FilterChip(
               label: Text(g),
               selected: sel,
-              selectedColor: SoloColors.cyan.withValues(alpha: 0.25),
-              checkmarkColor: SoloColors.cyan,
+              selectedColor: solo.accent.withValues(alpha: 0.25),
+              checkmarkColor: solo.accent,
               onSelected: (_) {
                 final list = [..._draft.gear];
                 if (sel) {
@@ -242,7 +263,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           }).toList(),
         ),
         const SizedBox(height: 14),
-        const Text('SENSITIVE JOINTS / INJURIES (AUTO-SWAPPED)', style: TextStyle(color: Color(0xFFFDA4AF), fontSize: 10.5, fontWeight: FontWeight.w700)),
+        Text('SENSITIVE JOINTS / INJURIES (AUTO-SWAPPED)', style: SoloText.label(10.5, color: const Color(0xFFFDA4AF))),
         const SizedBox(height: 6),
         Wrap(
           spacing: 7,
@@ -269,25 +290,19 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         const SizedBox(height: 22),
         SizedBox(
           width: double.infinity,
-          child: ElevatedButton(
+          child: TactileSystemButton(
+            label: 'NEXT: AWAKENING MAX TEST →',
             onPressed: () {
               _syncNumbersFromFields();
               setState(() => _step = 1);
             },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: SoloColors.cyan,
-              foregroundColor: SoloColors.voidBg,
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              textStyle: const TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1.0),
-            ),
-            child: const Text('NEXT: AWAKENING MAX TEST →'),
           ),
         ),
       ],
     );
   }
 
-  Widget _buildStepMaxTest() {
+  Widget _buildStepMaxTest(SoloTokens solo) {
     final pushRx = ProgramEngine.prescribeMovement('pushup', _draft.prs['pushup'] ?? 0, _draft);
     final pullRx = ProgramEngine.prescribeMovement('pullup', _draft.prs['pullup'] ?? 0, _draft);
     final squatRx = ProgramEngine.prescribeMovement('squat', _draft.prs['squat'] ?? 0, _draft);
@@ -296,13 +311,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('AWAKENING EVALUATION', style: TextStyle(color: SoloColors.cyan, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.3)),
+        Text('[ AWAKENING EVALUATION ]', style: SoloText.label(10.5, color: solo.accent)),
+        Text('Enter Your 1-Set Maxes', style: SoloText.display(22)),
         const SizedBox(height: 4),
-        const Text('Enter Your 1-Set Maxes', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-        const SizedBox(height: 4),
-        const Text(
+        Text(
           'Type 0 if you cannot do a full rep yet — the engine steps down safely. Score 30+ and it unlocks harder leverage progressions!',
-          style: TextStyle(color: SoloColors.textMuted, fontSize: 12),
+          style: SoloText.body(12, color: SoloColors.textMuted),
         ),
         const SizedBox(height: 14),
         _MaxTestCard(title: 'Push-Ups Max (1 Clean Set)', controller: _pushCtrl, rx: pushRx, onChanged: () => setState(_syncNumbersFromFields)),
@@ -311,46 +325,41 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         _MaxTestCard(title: 'Forearm Plank Hold (seconds)', controller: _plankCtrl, rx: plankRx, onChanged: () => setState(_syncNumbersFromFields)),
         const SizedBox(height: 12),
 
-        // 3D Anatomy Style Selection (Zero photo upload needed!)
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: SoloColors.panel,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: SoloColors.borderDim),
-          ),
+        SystemWindowCard(
+          chamfer: 12,
+          padding: const EdgeInsets.all(13),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('3D ANATOMY DISPLAY STYLE', style: TextStyle(color: SoloColors.textMuted, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 0.9)),
+              Text('3D ANATOMY DISPLAY STYLE', style: SoloText.label(10, color: SoloColors.textMuted)),
               const SizedBox(height: 8),
               Row(
                 children: [
                   Expanded(
                     child: ChoiceChip(
-                      label: const Center(child: Text('Suit X-Ray (Default)')),
-                      selected: _draft.avatarAppearance == 'suit',
-                      selectedColor: SoloColors.cyan,
-                      labelStyle: TextStyle(
-                        color: _draft.avatarAppearance == 'suit' ? SoloColors.voidBg : SoloColors.textMain,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 12,
+                      label: const Center(child: Text('Full Anatomy')),
+                      selected: _draft.avatarAppearance == 'anatomy',
+                      selectedColor: solo.accent,
+                      labelStyle: SoloText.body(
+                        12,
+                        color: _draft.avatarAppearance == 'anatomy' ? SoloColors.voidBg : SoloColors.textMain,
+                        weight: FontWeight.w700,
                       ),
-                      onSelected: (_) => setState(() => _draft = _draft.copyWith(avatarAppearance: 'suit')),
+                      onSelected: (_) => setState(() => _draft = _draft.copyWith(avatarAppearance: 'anatomy')),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: ChoiceChip(
-                      label: const Center(child: Text('Full Anatomy')),
-                      selected: _draft.avatarAppearance == 'anatomy',
-                      selectedColor: SoloColors.violet,
-                      labelStyle: TextStyle(
-                        color: _draft.avatarAppearance == 'anatomy' ? Colors.white : SoloColors.textMain,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 12,
+                      label: const Center(child: Text('Suit X-Ray')),
+                      selected: _draft.avatarAppearance == 'suit',
+                      selectedColor: solo.secondary,
+                      labelStyle: SoloText.body(
+                        12,
+                        color: _draft.avatarAppearance == 'suit' ? Colors.white : SoloColors.textMain,
+                        weight: FontWeight.w700,
                       ),
-                      onSelected: (_) => setState(() => _draft = _draft.copyWith(avatarAppearance: 'anatomy')),
+                      onSelected: (_) => setState(() => _draft = _draft.copyWith(avatarAppearance: 'suit')),
                     ),
                   ),
                 ],
@@ -362,7 +371,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
         SizedBox(
           width: double.infinity,
-          child: ElevatedButton(
+          child: TactileSystemButton(
+            label: widget.isEditMode ? 'SAVE & REBUILD PLAN' : 'BUILD MY PROGRAM & LAUNCH',
+            loading: widget.repo.isBusyAction,
             onPressed: widget.repo.isBusyAction
                 ? null
                 : () async {
@@ -374,13 +385,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       await widget.repo.completeOnboarding(_draft);
                     }
                   },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: SoloColors.cyan,
-              foregroundColor: SoloColors.voidBg,
-              padding: const EdgeInsets.symmetric(vertical: 15),
-              textStyle: const TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1.1),
-            ),
-            child: Text(widget.isEditMode ? 'SAVE & REBUILD PLAN' : 'BUILD MY PROGRAM & LAUNCH'),
           ),
         ),
       ],
@@ -389,9 +393,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 }
 
 class _StepTab extends StatelessWidget {
-  const _StepTab({required this.label, required this.active, required this.onTap});
+  const _StepTab({required this.label, required this.active, required this.accent, required this.onTap});
   final String label;
   final bool active;
+  final Color accent;
   final VoidCallback onTap;
 
   @override
@@ -403,17 +408,13 @@ class _StepTab extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 9),
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: active ? SoloColors.cyan.withValues(alpha: 0.20) : SoloColors.panel,
+            color: active ? accent.withValues(alpha: 0.20) : context.solo.panel,
             borderRadius: BorderRadius.circular(11),
-            border: Border.all(color: active ? SoloColors.cyan : SoloColors.borderDim),
+            border: Border.all(color: active ? accent : context.solo.borderDim),
           ),
           child: Text(
             label,
-            style: TextStyle(
-              color: active ? Colors.white : SoloColors.textMuted,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w800,
-            ),
+            style: SoloText.label(10.5, color: active ? Colors.white : SoloColors.textMuted),
           ),
         ),
       ),
@@ -436,27 +437,24 @@ class _MaxTestCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    final solo = context.solo;
+    return SystemWindowCard(
       margin: const EdgeInsets.only(bottom: 10),
+      chamfer: 10,
       padding: const EdgeInsets.all(13),
-      decoration: BoxDecoration(
-        color: SoloColors.panel,
-        borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: SoloColors.borderDim),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Expanded(child: Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5))),
+              Expanded(child: Text(title, style: SoloText.body(13.5, weight: FontWeight.w700))),
               SizedBox(
                 width: 78,
                 child: TextField(
                   controller: controller,
                   keyboardType: TextInputType.number,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+                  style: SoloText.mono(18, color: Colors.white),
                   onChanged: (_) => onChanged(),
                 ),
               ),
@@ -465,10 +463,10 @@ class _MaxTestCard extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             '→ ${rx.exerciseName} • ${rx.sets}×${rx.targetReps} ${rx.unit}',
-            style: const TextStyle(color: SoloColors.cyan, fontWeight: FontWeight.w700, fontSize: 12.5),
+            style: SoloText.mono(12, color: solo.accent),
           ),
           const SizedBox(height: 2),
-          Text(rx.note, style: const TextStyle(color: SoloColors.textMuted, fontSize: 11)),
+          Text(rx.note, style: SoloText.body(11, color: SoloColors.textMuted)),
         ],
       ),
     );

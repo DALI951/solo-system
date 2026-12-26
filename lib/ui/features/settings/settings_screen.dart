@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../../../data/repositories/solo_repository.dart';
 import '../../../domain/models/update_info.dart';
 import '../../core/theme.dart';
+import '../../core/widgets/solo_hud.dart';
 import '../auth/auth_screen.dart';
 import '../onboarding/onboarding_screen.dart';
 
@@ -31,12 +32,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   void _openRestoreDialog() {
+    final solo = context.solo;
     final pasteCtrl = TextEditingController();
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: SoloColors.panel,
-        title: const Text('Restore Metadata Backup'),
+        backgroundColor: solo.panel,
+        title: Text('Restore Metadata Backup', style: SoloText.display(20)),
         content: TextField(
           controller: pasteCtrl,
           maxLines: 6,
@@ -54,6 +56,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 );
               }
             },
+            style: ElevatedButton.styleFrom(backgroundColor: solo.accent, foregroundColor: SoloColors.voidBg),
             child: const Text('Restore'),
           ),
         ],
@@ -63,8 +66,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final solo = context.solo;
     final updater = widget.repo.updater;
     final p = widget.repo.profile;
+    final currentPreset = widget.repo.themePreset;
 
     return SafeArea(
       bottom: false,
@@ -76,21 +81,123 @@ class _SettingsScreenState extends State<SettingsScreen> {
           final hasUpdate = updater.status == UpdateStatus.available;
 
           return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+            padding: EdgeInsets.fromLTRB(14, 10, 14, MediaQuery.of(context).padding.bottom + 94),
             children: [
-              const Text('SYSTEM CONTROL & ACCOUNT', style: TextStyle(color: SoloColors.cyan, fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
-              const SizedBox(height: 2),
-              const Text('Profile & Updates', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+              Text('[ SYSTEM CONFIGURATION ]', style: SoloText.label(10.5, color: solo.accent)),
+              Text('HUD Theme, Account & Updates', style: SoloText.display(24, height: 1.05)),
+              const SizedBox(height: 14),
+
+              // === 4 LIVE SOVEREIGN HUD VISUAL THEMES ===
+              SystemWindowCard(
+                highlighted: true,
+                chamfer: 14,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('[ MONARCH HUD VISUAL THEME ]', style: SoloText.label(10.5, color: solo.accent)),
+                    const SizedBox(height: 2),
+                    Text('Live Interface Color Protocol', style: SoloText.display(19)),
+                    const SizedBox(height: 10),
+                    GridView.count(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      crossAxisCount: 2,
+                      crossAxisSpacing: 8,
+                      mainAxisSpacing: 8,
+                      childAspectRatio: 2.35,
+                      children: SoloThemePreset.values.map((preset) {
+                        final t = SoloTokens.forPreset(preset);
+                        final active = currentPreset == preset;
+                        return GestureDetector(
+                          onTap: () {
+                            if (solo.hapticsEnabled) HapticFeedback.selectionClick();
+                            widget.repo.setThemePreset(preset);
+                          },
+                          child: AnimatedContainer(
+                            duration: solo.reducedMotion ? Duration.zero : const Duration(milliseconds: 180),
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: active ? t.accent.withValues(alpha: 0.20) : solo.obsidian,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: active ? t.accent : t.accent.withValues(alpha: 0.28),
+                                width: active ? 1.6 : 1.0,
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 24,
+                                  height: 24,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    gradient: LinearGradient(colors: [t.accent, t.secondary]),
+                                    boxShadow: [BoxShadow(color: t.accent.withValues(alpha: 0.6), blurRadius: 8)],
+                                  ),
+                                  child: active
+                                      ? const Icon(Icons.check_rounded, size: 15, color: SoloColors.voidBg)
+                                      : null,
+                                ),
+                                const SizedBox(width: 9),
+                                Expanded(
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        preset.title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: SoloText.display(14, color: Colors.white),
+                                      ),
+                                      Text(
+                                        preset.subtitle,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: SoloText.body(9.5, color: SoloColors.textMuted),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 12),
+                    const Divider(color: Colors.white10, height: 1),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text('Stable HUD (Reduced Motion)', style: SoloText.body(13.5, weight: FontWeight.w600)),
+                      subtitle: Text(
+                        'Freezes scanlines, orbital rings & rapid transitions for battery & eye comfort',
+                        style: SoloText.body(11, color: SoloColors.textMuted),
+                      ),
+                      value: p.reducedMotion,
+                      activeThumbColor: solo.accent,
+                      onChanged: widget.repo.setReducedMotion,
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text('Tactile Haptic Feedback', style: SoloText.body(13.5, weight: FontWeight.w600)),
+                      subtitle: Text(
+                        'Crisp physical pulses on set completion, rank ups & timer cues',
+                        style: SoloText.body(11, color: SoloColors.textMuted),
+                      ),
+                      value: p.hapticsEnabled,
+                      activeThumbColor: solo.accent,
+                      onChanged: widget.repo.setHapticsEnabled,
+                    ),
+                  ],
+                ),
+              ),
               const SizedBox(height: 14),
 
               // === REAL FIREBASE ACCOUNT CARD (GOOGLE + EMAIL) ===
-              Container(
-                padding: const EdgeInsets.all(15),
-                decoration: BoxDecoration(
-                  color: SoloColors.panel,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: widget.repo.isSignedIn ? SoloColors.emerald.withValues(alpha: 0.5) : SoloColors.violet),
-                ),
+              SystemWindowCard(
+                accentColor: widget.repo.isSignedIn ? SoloColors.emerald : solo.secondary,
+                chamfer: 14,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -98,12 +205,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          widget.repo.isSignedIn ? 'CLOUD ACCOUNT ACTIVE' : 'OFFLINE LOCAL MODE',
-                          style: TextStyle(
-                            color: widget.repo.isSignedIn ? SoloColors.emerald : SoloColors.violet,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 1.1,
+                          widget.repo.isSignedIn ? '[ CLOUD ACCOUNT ACTIVE ]' : '[ OFFLINE LOCAL MODE ]',
+                          style: SoloText.label(
+                            10.5,
+                            color: widget.repo.isSignedIn ? SoloColors.emerald : solo.secondary,
                           ),
                         ),
                         if (p.friendCode.isNotEmpty)
@@ -114,10 +219,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 SnackBar(content: Text('Friend Code ${p.friendCode} copied!')),
                               );
                             },
-                            child: Text(
-                              '${p.friendCode} ⧉',
-                              style: const TextStyle(color: SoloColors.cyan, fontSize: 11.5, fontWeight: FontWeight.w800),
-                            ),
+                            child: Text('${p.friendCode} ⧉', style: SoloText.mono(11.5, color: solo.accent)),
                           ),
                       ],
                     ),
@@ -126,22 +228,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       widget.repo.isSignedIn
                           ? '${p.displayName} (${p.signedInEmail ?? ""})'
                           : 'Sign in with Google or Email to sync progress across phones, add friends, and join live Challenges.',
-                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                      style: SoloText.body(13, weight: FontWeight.w600),
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 11),
                     SizedBox(
                       width: double.infinity,
                       child: widget.repo.isSignedIn
-                          ? OutlinedButton.icon(
+                          ? TactileSystemButton(
+                              label: 'SIGN OUT',
+                              compact: true,
+                              filled: false,
+                              icon: Icons.logout_rounded,
+                              accentColor: SoloColors.crimson,
                               onPressed: widget.repo.signOut,
-                              icon: const Icon(Icons.logout_rounded, size: 17),
-                              label: const Text('SIGN OUT'),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: const Color(0xFFFECDD3),
-                                side: const BorderSide(color: SoloColors.crimson),
-                              ),
                             )
-                          : ElevatedButton.icon(
+                          : TactileSystemButton(
+                              label: 'SIGN IN WITH GOOGLE OR EMAIL',
+                              icon: Icons.login_rounded,
                               onPressed: () {
                                 Navigator.push(
                                   context,
@@ -150,13 +253,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   ),
                                 );
                               },
-                              icon: const Icon(Icons.login_rounded, size: 18),
-                              label: const Text('SIGN IN WITH GOOGLE OR EMAIL'),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: SoloColors.cyan,
-                                foregroundColor: SoloColors.voidBg,
-                                textStyle: const TextStyle(fontWeight: FontWeight.w800),
-                              ),
                             ),
                     ),
                   ],
@@ -165,35 +261,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const SizedBox(height: 14),
 
               // === IN-APP GITHUB AUTO-UPDATER CARD ===
-              Container(
-                padding: const EdgeInsets.all(15),
-                decoration: BoxDecoration(
-                  color: SoloColors.panel,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: hasUpdate || isReady ? SoloColors.cyan : SoloColors.borderDim),
-                ),
+              SystemWindowCard(
+                highlighted: hasUpdate || isReady,
+                accentColor: isReady ? SoloColors.emerald : solo.accent,
+                chamfer: 14,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text('IN-APP AUTO-UPDATER', style: TextStyle(color: SoloColors.cyan, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.1)),
+                        Text('[ IN-APP AUTO-UPDATER ]', style: SoloText.label(10.5, color: solo.accent)),
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                           decoration: BoxDecoration(
-                            color: SoloColors.obsidian,
+                            color: solo.obsidian,
                             borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: SoloColors.borderDim),
+                            border: Border.all(color: solo.borderDim),
                           ),
-                          child: Text('v${updater.currentVersion}+${updater.currentBuild}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                          child: Text(
+                            'v${updater.currentVersion}+${updater.currentBuild}',
+                            style: SoloText.mono(11, color: Colors.white),
+                          ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      updater.message ?? 'Checks GitHub Releases (DALI951/solo-system) & downloads APKs in a background foreground service.',
-                      style: const TextStyle(color: SoloColors.textMuted, fontSize: 12),
+                      updater.message ??
+                          'Checks GitHub Releases (DALI951/solo-system) & downloads APKs in a background foreground service.',
+                      style: SoloText.body(12, color: SoloColors.textMuted),
                     ),
                     if (isDownloading) ...[
                       const SizedBox(height: 12),
@@ -202,77 +299,49 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         child: LinearProgressIndicator(
                           value: updater.progress > 0 ? updater.progress : null,
                           minHeight: 7,
-                          color: SoloColors.cyan,
+                          color: solo.accent,
                           backgroundColor: Colors.white12,
                         ),
                       ),
                       const SizedBox(height: 6),
                       Text(
                         '${(updater.progress * 100).round()}%  •  Continues safely if you switch apps',
-                        style: const TextStyle(color: SoloColors.cyan, fontSize: 11, fontWeight: FontWeight.w600),
+                        style: SoloText.mono(11, color: solo.accent),
                       ),
                     ],
                     const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        if (isDownloading)
-                          Expanded(
-                            child: ElevatedButton.icon(
+                    SizedBox(
+                      width: double.infinity,
+                      child: isDownloading
+                          ? TactileSystemButton(
+                              label: 'STOP / CANCEL DOWNLOAD',
+                              icon: Icons.stop_circle_outlined,
+                              accentColor: SoloColors.crimson,
                               onPressed: updater.cancelDownload,
-                              icon: const Icon(Icons.stop_circle_outlined),
-                              label: const Text('STOP / CANCEL'),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: SoloColors.crimson.withValues(alpha: 0.22),
-                                foregroundColor: const Color(0xFFFECDD3),
-                                side: const BorderSide(color: SoloColors.crimson),
-                                padding: const EdgeInsets.symmetric(vertical: 12),
-                              ),
-                            ),
-                          )
-                        else if (isReady)
-                          Expanded(
-                            child: ElevatedButton.icon(
-                              onPressed: updater.triggerInstall,
-                              icon: const Icon(Icons.install_mobile_rounded),
-                              label: const Text('INSTALL UPDATE NOW'),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: SoloColors.emerald,
-                                foregroundColor: SoloColors.voidBg,
-                                padding: const EdgeInsets.symmetric(vertical: 12),
-                                textStyle: const TextStyle(fontWeight: FontWeight.w800),
-                              ),
-                            ),
-                          )
-                        else if (hasUpdate)
-                          Expanded(
-                            child: ElevatedButton.icon(
-                              onPressed: updater.isBusy ? null : updater.startBackgroundDownload,
-                              icon: const Icon(Icons.download_rounded),
-                              label: Text('DOWNLOAD ${updater.latestRelease?.tagName ?? "APK"}'),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: SoloColors.cyan,
-                                foregroundColor: SoloColors.voidBg,
-                                padding: const EdgeInsets.symmetric(vertical: 12),
-                                textStyle: const TextStyle(fontWeight: FontWeight.w800),
-                              ),
-                            ),
-                          )
-                        else
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: updater.isBusy ? null : () => updater.checkForUpdates(),
-                              icon: updater.status == UpdateStatus.checking
-                                  ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: SoloColors.cyan))
-                                  : const Icon(Icons.refresh_rounded),
-                              label: Text(updater.status == UpdateStatus.checking ? 'CHECKING...' : 'CHECK FOR UPDATES'),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: SoloColors.cyan,
-                                side: const BorderSide(color: SoloColors.borderBright),
-                                padding: const EdgeInsets.symmetric(vertical: 12),
-                              ),
-                            ),
-                          ),
-                      ],
+                            )
+                          : isReady
+                              ? TactileSystemButton(
+                                  label: 'INSTALL UPDATE NOW',
+                                  icon: Icons.install_mobile_rounded,
+                                  accentColor: SoloColors.emerald,
+                                  onPressed: updater.triggerInstall,
+                                )
+                              : hasUpdate
+                                  ? TactileSystemButton(
+                                      label: 'DOWNLOAD ${updater.latestRelease?.tagName ?? "APK"}',
+                                      icon: Icons.download_rounded,
+                                      loading: updater.isBusy,
+                                      onPressed: updater.isBusy ? null : updater.startBackgroundDownload,
+                                    )
+                                  : TactileSystemButton(
+                                      label: updater.status == UpdateStatus.checking
+                                          ? 'CHECKING...'
+                                          : 'CHECK FOR UPDATES',
+                                      icon: Icons.refresh_rounded,
+                                      filled: false,
+                                      loading: updater.status == UpdateStatus.checking,
+                                      onPressed: updater.isBusy ? null : () => updater.checkForUpdates(),
+                                    ),
                     ),
                   ],
                 ),
@@ -280,46 +349,53 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const SizedBox(height: 14),
 
               // === 3D ANATOMY STYLE & PROGRAM SETTINGS ===
-              Container(
-                padding: const EdgeInsets.all(15),
-                decoration: BoxDecoration(
-                  color: SoloColors.panel,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: SoloColors.borderDim),
-                ),
+              SystemWindowCard(
+                chamfer: 14,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('3D ANATOMY STYLE & PROGRAM', style: TextStyle(color: SoloColors.cyan, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.1)),
+                    Text('[ 3D ANATOMY & PROGRAM ]', style: SoloText.label(10.5, color: solo.accent)),
                     const SizedBox(height: 6),
                     Text(
                       '${p.heightCm}cm • ${p.weightKg.toStringAsFixed(0)}kg (BMI ${p.bmi.toStringAsFixed(1)}) • ${p.primaryGoal}',
-                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                      style: SoloText.mono(12, color: Colors.white),
                     ),
                     const SizedBox(height: 10),
                     Wrap(
                       spacing: 8,
                       children: [
                         ChoiceChip(
-                          label: const Text('Suit X-Ray (Default)'),
+                          label: const Text('Suit X-Ray'),
                           selected: p.avatarAppearance == 'suit',
-                          selectedColor: SoloColors.cyan,
-                          labelStyle: TextStyle(color: p.avatarAppearance == 'suit' ? SoloColors.voidBg : SoloColors.textMain, fontWeight: FontWeight.w700),
+                          selectedColor: solo.accent,
+                          labelStyle: SoloText.body(
+                            12,
+                            color: p.avatarAppearance == 'suit' ? SoloColors.voidBg : SoloColors.textMain,
+                            weight: FontWeight.w700,
+                          ),
                           onSelected: (_) => widget.repo.setAvatarAppearance('suit'),
                         ),
                         ChoiceChip(
                           label: const Text('Full Cinema Anatomy'),
                           selected: p.avatarAppearance == 'anatomy',
-                          selectedColor: SoloColors.violet,
-                          labelStyle: TextStyle(color: p.avatarAppearance == 'anatomy' ? Colors.white : SoloColors.textMain, fontWeight: FontWeight.w700),
+                          selectedColor: solo.secondary,
+                          labelStyle: SoloText.body(
+                            12,
+                            color: p.avatarAppearance == 'anatomy' ? Colors.white : SoloColors.textMain,
+                            weight: FontWeight.w700,
+                          ),
                           onSelected: (_) => widget.repo.setAvatarAppearance('anatomy'),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 11),
                     SizedBox(
                       width: double.infinity,
-                      child: OutlinedButton.icon(
+                      child: TactileSystemButton(
+                        label: 'EDIT BIOMETRICS, MAXES & PROGRAM',
+                        compact: true,
+                        filled: false,
+                        icon: Icons.tune_rounded,
                         onPressed: () {
                           Navigator.push(
                             context,
@@ -328,8 +404,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             ),
                           );
                         },
-                        icon: const Icon(Icons.tune_rounded),
-                        label: const Text('EDIT BIOMETRICS, MAXES & PROGRAM'),
                       ),
                     ),
                   ],
@@ -338,17 +412,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const SizedBox(height: 14),
 
               // === OPTIONAL GEMINI AI COACH KEY ===
-              Container(
-                padding: const EdgeInsets.all(15),
-                decoration: BoxDecoration(
-                  color: SoloColors.panel,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: SoloColors.borderDim),
-                ),
+              SystemWindowCard(
+                chamfer: 14,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('OPTIONAL AI COACH KEY', style: TextStyle(color: SoloColors.cyan, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.1)),
+                    Text('[ OPTIONAL AI COACH KEY ]', style: SoloText.label(10.5, color: solo.accent)),
                     const SizedBox(height: 10),
                     TextField(
                       controller: _geminiCtrl,
@@ -361,7 +430,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     const SizedBox(height: 10),
                     SizedBox(
                       width: double.infinity,
-                      child: ElevatedButton(
+                      child: TactileSystemButton(
+                        label: 'SAVE KEY',
+                        compact: true,
+                        filled: false,
                         onPressed: () async {
                           await widget.repo.updateProfile(
                             p.copyWith(geminiApiKey: _geminiCtrl.text.trim()),
@@ -372,12 +444,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             );
                           }
                         },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: SoloColors.panelElevated,
-                          foregroundColor: SoloColors.cyan,
-                          side: const BorderSide(color: SoloColors.borderDim),
-                        ),
-                        child: const Text('SAVE KEY'),
                       ),
                     ),
                   ],
@@ -386,43 +452,44 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const SizedBox(height: 14),
 
               // === METADATA BACKUP & RESTORE ===
-              Container(
-                padding: const EdgeInsets.all(15),
-                decoration: BoxDecoration(
-                  color: SoloColors.panel,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: SoloColors.borderDim),
-                ),
+              SystemWindowCard(
+                accentColor: SoloColors.emerald,
+                chamfer: 14,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('DATA PRESERVATION & BACKUP', style: TextStyle(color: SoloColors.emerald, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.1)),
+                    Text('[ DATA PRESERVATION & BACKUP ]', style: SoloText.label(10.5, color: SoloColors.emerald)),
                     const SizedBox(height: 6),
-                    const Text(
-                      'All profile, PRs, streaks, and challenges are synced to your account and mirrored locally across updates.',
-                      style: TextStyle(color: SoloColors.textMuted, fontSize: 12),
+                    Text(
+                      'All profile, XP, history, skill mastery, PRs, streaks, and challenges are synced to your account and mirrored locally across updates.',
+                      style: SoloText.body(12, color: SoloColors.textMuted),
                     ),
                     const SizedBox(height: 12),
                     Row(
                       children: [
                         Expanded(
-                          child: OutlinedButton.icon(
+                          child: TactileSystemButton(
+                            label: 'EXPORT JSON',
+                            compact: true,
+                            filled: false,
+                            icon: Icons.copy_rounded,
+                            accentColor: SoloColors.emerald,
                             onPressed: () {
                               Clipboard.setData(ClipboardData(text: widget.repo.exportBackupJson()));
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(content: Text('Full JSON backup copied to clipboard!')),
                               );
                             },
-                            icon: const Icon(Icons.copy_rounded, size: 17),
-                            label: const Text('EXPORT JSON'),
                           ),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
-                          child: OutlinedButton.icon(
+                          child: TactileSystemButton(
+                            label: 'RESTORE',
+                            compact: true,
+                            filled: false,
+                            icon: Icons.restore_rounded,
                             onPressed: _openRestoreDialog,
-                            icon: const Icon(Icons.restore_rounded, size: 17),
-                            label: const Text('RESTORE'),
                           ),
                         ),
                       ],

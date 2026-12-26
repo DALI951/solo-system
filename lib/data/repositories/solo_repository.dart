@@ -1,13 +1,19 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../domain/models/athlete_profile.dart';
 import '../../domain/models/challenge.dart';
+import '../../domain/models/workout_history.dart';
 import '../../domain/models/workout_plan.dart';
+import '../../ui/core/theme.dart';
+import '../../ui/core/widgets/system_overlays.dart';
 import '../services/ai_coach_service.dart';
 import '../services/app_updater_service.dart';
+import '../services/dungeon_engine.dart';
 import '../services/firebase_sync_service.dart';
+import '../services/hunter_stats_engine.dart';
 import '../services/program_engine.dart';
 import '../services/solo_links.dart';
 import '../services/storage_service.dart';
@@ -36,6 +42,15 @@ class SoloRepository extends ChangeNotifier {
   int streakDays = 0;
   int totalWorkoutsCompleted = 0;
 
+  // v2.0.0 Monarch HUD Real-Data Progression & Telemetry
+  int totalXp = 0;
+  int totalLifetimeReps = 0;
+  int totalLifetimeSets = 0;
+  List<WorkoutLogEntry> workoutHistory = [];
+  Map<String, int> dailyRepsMap = {};
+  DailyReadinessCheck? todayReadiness;
+  Set<String> completedDungeonIds = {};
+
   // Real data only — ZERO preset dummy friends or fake challenges!
   List<FriendChallenge> challenges = [];
   List<FriendEntry> friends = [];
@@ -54,12 +69,79 @@ class SoloRepository extends ChangeNotifier {
   String? activeToastBody;
   bool activeToastViolet = true;
 
+  // Cinematic Full-Screen Celebration Queue (Level Up, Rank Up, Quest Clear, PR, Dungeon)
+  SystemCelebrationEvent? pendingCelebration;
+
+  // Persistent Cross-Tab Background-Safe Rest Timer (Wall-clock accurate!)
+  DateTime? _restEndsAt;
+  int _restTotalSec = 0;
+  String _restLabel = '';
+  Timer? _restTicker;
+
   StreamSubscription<List<FriendChallenge>>? _chSub;
   StreamSubscription<List<PrAlertItem>>? _alertSub;
   final Set<String> _notifiedAlertIds = {};
 
   bool get isSignedIn => firebase.currentUser != null;
   bool get needsAuthGate => !isSignedIn && !choseOfflineGuest && !profile.onboardingComplete;
+
+  SoloThemePreset get themePreset => SoloThemePresetX.fromId(profile.themePreset);
+
+  int get restRemainingSec {
+    final end = _restEndsAt;
+    if (end == null) return 0;
+    final left = end.difference(DateTime.now()).inSeconds;
+    return left > 0 ? left : 0;
+  }
+
+  int get restTotalSec => _restTotalSec;
+  String get restLabel => _restLabel;
+  bool get isRestActive => restRemainingSec > 0;
+
+  HunterStatusSnapshot get hunterStatus => HunterStatsEngine.evaluate(
+        profile: profile,
+        totalXp: totalXp,
+        streakDays: streakDays,
+        totalWorkoutsCompleted: totalWorkoutsCompleted,
+        totalLifetimeReps: totalLifetimeReps,
+        totalLifetimeSets: totalLifetimeSets,
+        history: workoutHistory,
+        completedDungeonIds: completedDungeonIds,
+        acceptedFriendsCount: friends.where((f) => f.status == 'accepted').length,
+      );
+
+  int get averageRecoveryPct {
+    if (recoveryMap.isEmpty) return 90;
+    final sum = recoveryMap.values.fold<int>(0, (a, b) => a + b);
+    return (sum / recoveryMap.length).round().clamp(0, 100);
+  }
+
+  int get effectiveReadinessPct {
+    final todayKey = _todayDateKey();
+    if (todayReadiness != null && todayReadiness!.dateKey == todayKey) {
+      return ((todayReadiness!.scorePct * 0.65) + (averageRecoveryPct * 0.35)).round().clamp(15, 100);
+    }
+    return averageRecoveryPct;
+  }
+
+  bool get hasCheckedInToday => todayReadiness?.dateKey == _todayDateKey();
+
+  static String _todayDateKey([DateTime? d]) {
+    final now = d ?? DateTime.now();
+    return '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+  }
+
+  List<(String, int)> get last7DaysVolumeBars {
+    const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    final now = DateTime.now();
+    final out = <(String, int)>[];
+    for (var i = 6; i >= 0; i--) {
+      final d = now.subtract(Duration(days: i));
+      final k = _todayDateKey(d);
+      out.add((names[d.weekday - 1], dailyRepsMap[k] ?? 0));
+    }
+    return out;
+  }
 
   Future<void> init() async {
     final saved = await storage.loadState();
@@ -76,6 +158,70 @@ class SoloRepository extends ChangeNotifier {
     notifyListeners();
     _initDeepLinks();
     updater.init().then((_) => updater.checkForUpdates(silent: true));
+  }
+
+  // ---- Persistent Global Rest Timer (survives tab switches & notifies on completion) ----
+  void startGlobalRestTimer(int seconds, {String label = 'NEXT SET'}) {
+    if (seconds <= 0) return;
+    _restTicker?.cancel();
+    _restTotalSec = seconds;
+    _restLabel = label;
+    _restEndsAt = DateTime.now().add(Duration(seconds: seconds));
+    notifyListeners();
+
+    _restTicker = Timer.periodic(const Duration(seconds: 1), (t) {
+      final rem = restRemainingSec;
+      if (rem <= 0) {
+        t.cancel();
+        _restEndsAt = null;
+        if (profile.hapticsEnabled) HapticFeedback.heavyImpact();
+        showBanner('REST COMPLETE', 'Back to combat — $label ready!', violet: false);
+        if (_restTotalSec >= 10) {
+          updater.postSystemNotification(
+            title: '⚡ Rest Complete — Solo System',
+            body: 'Time to crush your next set ($label)!',
+          );
+        }
+        notifyListeners();
+      } else {
+        notifyListeners();
+      }
+    });
+  }
+
+  void adjustGlobalRestTimer(int deltaSeconds) {
+    final end = _restEndsAt;
+    if (end == null) return;
+    final nextEnd = end.add(Duration(seconds: deltaSeconds));
+    if (nextEnd.isBefore(DateTime.now().add(const Duration(seconds: 1)))) {
+      cancelGlobalRestTimer();
+      return;
+    }
+    _restEndsAt = nextEnd;
+    _restTotalSec = (_restTotalSec + deltaSeconds).clamp(5, 600);
+    notifyListeners();
+  }
+
+  void cancelGlobalRestTimer() {
+    _restTicker?.cancel();
+    _restEndsAt = null;
+    _restTotalSec = 0;
+    notifyListeners();
+  }
+
+  void dismissCelebration() {
+    if (pendingCelebration != null) {
+      pendingCelebration = null;
+      notifyListeners();
+    }
+  }
+
+  void dismissToast() {
+    if (activeToastTitle != null) {
+      activeToastTitle = null;
+      activeToastBody = null;
+      notifyListeners();
+    }
   }
 
   void _initDeepLinks() {
@@ -110,7 +256,7 @@ class SoloRepository extends ChangeNotifier {
       showBanner('INVITE LINK READY', 'Sign in to automatically connect with $cleanCode!', violet: false);
       return;
     }
-    requestedTabIndex = 2; // Jump to Rivals/Friends tab
+    requestedTabIndex = 3; // Rivals tab in 5-tab layout
     notifyListeners();
     try {
       if (type == 'challenge') {
@@ -356,7 +502,7 @@ class SoloRepository extends ChangeNotifier {
 
   Future<String> addFriendByCode(String code) async {
     final uid = firebase.currentUser?.uid;
-    if (uid == null) throw Exception('Sign in first (Settings → Account) to add friends.');
+    if (uid == null) throw Exception('Sign in first (Config → Account) to add friends.');
     final extracted = SoloLinks.extractCode(code);
     final name = await firebase.sendFriendRequestByCode(
       myUid: uid,
@@ -379,13 +525,71 @@ class SoloRepository extends ChangeNotifier {
     );
   }
 
+  // ---- Visual & Accessibility Preferences ----
+  Future<void> setThemePreset(SoloThemePreset preset) async {
+    profile = profile.copyWith(themePreset: preset.id);
+    await _persist();
+    showBanner('HUD THEME ACTIVE', '${preset.title} protocol applied.', violet: false);
+    notifyListeners();
+  }
+
+  Future<void> setReducedMotion(bool enabled) async {
+    profile = profile.copyWith(reducedMotion: enabled);
+    await _persist();
+    notifyListeners();
+  }
+
+  Future<void> setHapticsEnabled(bool enabled) async {
+    profile = profile.copyWith(hapticsEnabled: enabled);
+    await _persist();
+    notifyListeners();
+  }
+
+  Future<void> setEquippedTitle(String title) async {
+    profile = profile.copyWith(equippedTitle: title);
+    await _persist();
+    showBanner('TITLE EQUIPPED', '[ $title ] active on your Hunter Card.', violet: false);
+    notifyListeners();
+  }
+
+  Future<void> logBodyWeight(double kg) async {
+    final clamped = kg.clamp(35.0, 220.0);
+    final nextLog = [
+      BodyWeightEntry(dateIso: DateTime.now().toIso8601String(), weightKg: clamped),
+      ...profile.weightHistory,
+    ].take(60).toList();
+    profile = profile.copyWith(weightKg: clamped, weightHistory: nextLog);
+    await _persist();
+    showBanner('BIOMETRICS LOGGED', '${clamped.toStringAsFixed(1)} kg recorded privately.', violet: false);
+    notifyListeners();
+  }
+
+  Future<void> submitDailyReadiness({
+    required int sleepScore,
+    required int energyScore,
+    required int sorenessScore,
+  }) async {
+    todayReadiness = DailyReadinessCheck(
+      dateKey: _todayDateKey(),
+      sleepScore: sleepScore.clamp(1, 5),
+      energyScore: energyScore.clamp(1, 5),
+      sorenessScore: sorenessScore.clamp(1, 5),
+    );
+    await _persist();
+    showBanner(
+      'READINESS CALIBRATED',
+      '${effectiveReadinessPct}% — ${todayReadiness!.statusLabel}',
+      violet: false,
+    );
+    notifyListeners();
+  }
+
   void _hydrateFromMap(Map<String, dynamic> map) {
     final schemaVer = (map['schemaVersion'] as num?)?.toInt() ?? 1;
     if (map['profile'] is Map<String, dynamic>) {
       profile = AthleteProfile.fromJson(map['profile'] as Map<String, dynamic>);
     }
 
-    // Merge saved recovery values cleanly onto the full 20-muscle default map
     final mergedRec = ProgramEngine.defaultRecoveryMap();
     if (map['recoveryMap'] is Map<String, dynamic>) {
       for (final e in (map['recoveryMap'] as Map<String, dynamic>).entries) {
@@ -405,7 +609,6 @@ class SoloRepository extends ChangeNotifier {
     if (map['currentQuest'] is Map<String, dynamic> && schemaVer >= 3) {
       currentQuest = DailyQuest.fromJson(map['currentQuest'] as Map<String, dynamic>);
     } else if (map['currentQuest'] is Map<String, dynamic>) {
-      // Auto-upgrade legacy v1.0/v1.1 quest to accurate per-exercise demoKeys & 20-muscle keys!
       final oldQ = DailyQuest.fromJson(map['currentQuest'] as Map<String, dynamic>);
       currentQuest = ProgramEngine.generateDailyQuest(
         profile,
@@ -421,6 +624,33 @@ class SoloRepository extends ChangeNotifier {
     }
     streakDays = (map['streakDays'] as num?)?.toInt() ?? 0;
     totalWorkoutsCompleted = (map['totalWorkoutsCompleted'] as num?)?.toInt() ?? 0;
+
+    // v4 fields with zero-loss backward migration from v1/v2/v3!
+    if (map.containsKey('totalXp')) {
+      totalXp = (map['totalXp'] as num?)?.toInt() ?? 0;
+    } else {
+      // Retroactively award honest XP for existing users upgrading from v1.x!
+      totalXp = totalWorkoutsCompleted * 180 + streakDays * 45;
+    }
+    totalLifetimeReps = (map['totalLifetimeReps'] as num?)?.toInt() ?? (totalWorkoutsCompleted * 90);
+    totalLifetimeSets = (map['totalLifetimeSets'] as num?)?.toInt() ?? (totalWorkoutsCompleted * 12);
+
+    workoutHistory = (map['workoutHistory'] as List<dynamic>? ?? [])
+        .whereType<Map<String, dynamic>>()
+        .map(WorkoutLogEntry.fromJson)
+        .toList();
+
+    dailyRepsMap = (map['dailyRepsMap'] as Map<String, dynamic>? ?? {})
+        .map((k, v) => MapEntry(k, (v as num?)?.toInt() ?? 0));
+
+    if (map['todayReadiness'] is Map<String, dynamic>) {
+      todayReadiness = DailyReadinessCheck.fromJson(map['todayReadiness'] as Map<String, dynamic>);
+    }
+
+    completedDungeonIds = (map['completedDungeonIds'] as List<dynamic>? ?? [])
+        .map((e) => e.toString())
+        .toSet();
+
     challenges = (map['challenges'] as List<dynamic>? ?? [])
         .map((e) => FriendChallenge.fromJson(e as Map<String, dynamic>, currentUid: profile.uid))
         .toList();
@@ -430,7 +660,7 @@ class SoloRepository extends ChangeNotifier {
   }
 
   Map<String, dynamic> _toPersistMap() => {
-        'schemaVersion': 3,
+        'schemaVersion': 4,
         'exportedAt': DateTime.now().toIso8601String(),
         'profile': profile.toJson(),
         'currentQuest': currentQuest.toJson(),
@@ -438,6 +668,13 @@ class SoloRepository extends ChangeNotifier {
         'prTrial': prTrial.toJson(),
         'streakDays': streakDays,
         'totalWorkoutsCompleted': totalWorkoutsCompleted,
+        'totalXp': totalXp,
+        'totalLifetimeReps': totalLifetimeReps,
+        'totalLifetimeSets': totalLifetimeSets,
+        'workoutHistory': workoutHistory.take(120).map((w) => w.toJson()).toList(),
+        'dailyRepsMap': dailyRepsMap,
+        'todayReadiness': todayReadiness?.toJson(),
+        'completedDungeonIds': completedDungeonIds.toList(),
         'challenges': challenges.map((c) => c.toJson()).toList(),
         'prAlerts': prAlerts.map((a) => a.toJson()).toList(),
       };
@@ -482,6 +719,9 @@ class SoloRepository extends ChangeNotifier {
       profile = newProfile.copyWith(
         onboardingComplete: true,
         baselineMaxes: Map<String, int>.from(newProfile.prs),
+        weightHistory: newProfile.weightHistory.isEmpty
+            ? [BodyWeightEntry(dateIso: DateTime.now().toIso8601String(), weightKg: newProfile.weightKg)]
+            : newProfile.weightHistory,
       );
       currentQuest = ProgramEngine.generateDailyQuest(profile, dayNumber: 1, splitIndex: 0);
       await _persist();
@@ -511,6 +751,66 @@ class SoloRepository extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> swapQuestExercise(int index, MovementCatalogItem replacement) async {
+    if (index < 0 || index >= currentQuest.exercises.length) return;
+    final old = currentQuest.exercises[index];
+    final swapped = old.copyWith(
+      demoKey: replacement.demoKey,
+      name: replacement.name,
+      cues: replacement.cues,
+    );
+    final nextList = [...currentQuest.exercises];
+    nextList[index] = swapped;
+    currentQuest = currentQuest.copyWith(
+      exercises: nextList,
+      aiAdaptationNote: 'Swapped to ${replacement.name}',
+    );
+    await _persist();
+    showBanner('EXERCISE SWAPPED', 'Active slot updated to ${replacement.name}.', violet: false);
+    notifyListeners();
+  }
+
+  void _creditDailyVolume(int reps) {
+    final key = _todayDateKey();
+    dailyRepsMap[key] = (dailyRepsMap[key] ?? 0) + reps;
+  }
+
+  void _awardXpWithCelebration(int gainedXp, {SystemCelebrationEvent? fallbackCelebration}) {
+    final before = hunterStatus;
+    totalXp += gainedXp;
+    final after = hunterStatus;
+
+    if (after.rank.letter != before.rank.letter) {
+      pendingCelebration = SystemCelebrationEvent(
+        badgeTag: 'RANK PROMOTION',
+        headline: after.rank.name,
+        subtitle: 'You have ascended from ${before.rank.letter}-Rank to ${after.rank.letter}-Rank.',
+        rankLetter: after.rank.letter,
+        accentColor: after.rank.color,
+        statHighlights: [
+          ('LEVEL', 'LV.${after.level}'),
+          ('XP GAINED', '+$gainedXp XP'),
+          ('POWER', '${after.combatPower}'),
+        ],
+      );
+    } else if (after.level > before.level) {
+      pendingCelebration = SystemCelebrationEvent(
+        badgeTag: 'LEVEL UP',
+        headline: 'LEVEL ${after.level}',
+        subtitle: 'Real athletic output has elevated your System profile.',
+        rankLetter: after.rank.letter,
+        accentColor: SoloTokens.forPreset(themePreset).accent,
+        statHighlights: [
+          ('XP GAINED', '+$gainedXp XP'),
+          ('STR / VIT', '${after.str} / ${after.vit}'),
+          ('POWER', '${after.combatPower}'),
+        ],
+      );
+    } else if (fallbackCelebration != null) {
+      pendingCelebration = fallbackCelebration;
+    }
+  }
+
   Future<void> logSet({
     required int exerciseIndex,
     required int repsDone,
@@ -522,6 +822,7 @@ class SoloRepository extends ChangeNotifier {
     notifyListeners();
 
     try {
+      final wasClearedBefore = currentQuest.isCleared;
       final ex = currentQuest.exercises[exerciseIndex];
       final updatedEx = ex.copyWith(
         completedSets: (ex.completedSets + 1).clamp(0, ex.sets),
@@ -532,6 +833,11 @@ class SoloRepository extends ChangeNotifier {
       final list = [...currentQuest.exercises];
       list[exerciseIndex] = updatedEx;
       currentQuest = currentQuest.copyWith(exercises: list);
+
+      // Update lifetime counters & 12-week heatmap
+      totalLifetimeReps += repsDone;
+      totalLifetimeSets += 1;
+      _creditDailyVolume(repsDone);
 
       final curRec = recoveryMap[ex.muscleKey] ?? 90;
       recoveryMap[ex.muscleKey] = (curRec - 14).clamp(25, 100);
@@ -545,7 +851,11 @@ class SoloRepository extends ChangeNotifier {
       await _creditChallengesVolume(ex.prKey, repsDone);
 
       final oldPr = profile.prs[ex.prKey] ?? 0;
-      if (isPrTrialAttempt && repsDone > oldPr) {
+      final prBroken = isPrTrialAttempt && repsDone > oldPr;
+      var gainedXp = HunterStatsEngine.xpForLoggedSet(reps: repsDone, isPrBroken: prBroken);
+      SystemCelebrationEvent? milestoneEvent;
+
+      if (prBroken) {
         final newPrs = Map<String, int>.from(profile.prs)..[ex.prKey] = repsDone;
         profile = profile.copyWith(prs: newPrs);
         prTrial = PrTrialState(
@@ -556,6 +866,22 @@ class SoloRepository extends ChangeNotifier {
         await _creditChallengesPr(ex.prKey, repsDone);
         final delta = repsDone - oldPr;
         final msg = 'New ${ex.name} PR: $repsDone ${ex.unit} (+$delta)!';
+
+        workoutHistory = [
+          WorkoutLogEntry(
+            id: 'pr_${DateTime.now().millisecondsSinceEpoch}',
+            timestampIso: DateTime.now().toIso8601String(),
+            title: '${ex.name} PR Trial',
+            mode: 'pr',
+            totalReps: repsDone,
+            totalSets: 1,
+            durationSec: 60,
+            xpEarned: gainedXp,
+            musclesHit: [ex.muscleKey],
+            highlightNote: '+$delta over previous record',
+          ),
+          ...workoutHistory,
+        ];
 
         final uid = firebase.currentUser?.uid;
         if (uid != null) {
@@ -581,6 +907,17 @@ class SoloRepository extends ChangeNotifier {
             ...prAlerts,
           ];
         }
+        milestoneEvent = SystemCelebrationEvent(
+          badgeTag: 'NEW PERSONAL RECORD',
+          headline: '$repsDone ${ex.unit.toUpperCase()}',
+          subtitle: msg,
+          rankLetter: hunterStatus.rank.letter,
+          accentColor: SoloColors.violet,
+          statHighlights: [
+            ('GAIN', '+$delta ${ex.unit}'),
+            ('XP', '+$gainedXp XP'),
+          ],
+        );
         showBanner('NEW PERSONAL RECORD!', msg, violet: true);
         await updater.postSystemNotification(title: '⚡ PR Breakthrough Logged!', body: msg);
       } else {
@@ -601,13 +938,148 @@ class SoloRepository extends ChangeNotifier {
         }
       }
 
-      if (currentQuest.isCleared) {
+      if (currentQuest.isCleared && !wasClearedBefore) {
         streakDays += 1;
         totalWorkoutsCompleted += 1;
-        showBanner('DAILY QUEST CLEARED', 'Streak: $streakDays days • Recovery updated.', violet: false);
+        gainedXp += 140;
+        final totalQuestReps = currentQuest.exercises.fold<int>(0, (s, e) => s + e.totalLoggedReps);
+        workoutHistory = [
+          WorkoutLogEntry(
+            id: 'quest_${DateTime.now().millisecondsSinceEpoch}',
+            timestampIso: DateTime.now().toIso8601String(),
+            title: 'Day ${currentQuest.dayNumber}: ${currentQuest.title}',
+            mode: 'quest',
+            totalReps: totalQuestReps,
+            totalSets: currentQuest.completedSets,
+            durationSec: currentQuest.estimatedMinutes * 60,
+            xpEarned: gainedXp,
+            musclesHit: currentQuest.primaryMuscles,
+            highlightNote: '$streakDays-day streak active',
+          ),
+          ...workoutHistory,
+        ];
+        milestoneEvent ??= SystemCelebrationEvent(
+          badgeTag: 'DAILY QUEST CLEARED',
+          headline: currentQuest.title,
+          subtitle: 'All ${currentQuest.totalSets} sets verified • Streak elevated to $streakDays days.',
+          rankLetter: hunterStatus.rank.letter,
+          accentColor: SoloColors.emerald,
+          statHighlights: [
+            ('VOLUME', '$totalQuestReps REPS'),
+            ('STREAK', '${streakDays}D'),
+            ('REWARD', '+$gainedXp XP'),
+          ],
+        );
+        showBanner('DAILY QUEST CLEARED', 'Streak: $streakDays days • +$gainedXp XP earned!', violet: false);
       }
 
+      _awardXpWithCelebration(gainedXp, fallbackCelebration: milestoneEvent);
       await _persist();
+    } finally {
+      isBusyAction = false;
+      notifyListeners();
+    }
+  }
+
+  /// Log a freestyle set from ANY of the 20 biomechanical movements!
+  Future<void> logFreestyleSet({
+    required MovementCatalogItem move,
+    required int repsDone,
+  }) async {
+    if (isBusyAction || repsDone <= 0) return;
+    isBusyAction = true;
+    notifyListeners();
+    try {
+      totalLifetimeReps += repsDone;
+      totalLifetimeSets += 1;
+      _creditDailyVolume(repsDone);
+
+      final curRec = recoveryMap[move.muscleKey] ?? 90;
+      recoveryMap[move.muscleKey] = (curRec - 12).clamp(25, 100);
+      await _creditChallengesVolume(move.prKey, repsDone);
+
+      final xp = HunterStatsEngine.xpForLoggedSet(reps: repsDone, isPrBroken: false);
+      workoutHistory = [
+        WorkoutLogEntry(
+          id: 'free_${DateTime.now().millisecondsSinceEpoch}',
+          timestampIso: DateTime.now().toIso8601String(),
+          title: move.name,
+          mode: 'freestyle',
+          totalReps: repsDone,
+          totalSets: 1,
+          durationSec: 45,
+          xpEarned: xp,
+          musclesHit: [move.muscleKey],
+          highlightNote: 'Freestyle Codex set',
+        ),
+        ...workoutHistory,
+      ];
+      _awardXpWithCelebration(xp);
+      await _persist();
+      showBanner('FREESTYLE LOGGED', '${move.name}: $repsDone logged (+$xp XP)', violet: false);
+    } finally {
+      isBusyAction = false;
+      notifyListeners();
+    }
+  }
+
+  /// Record a completed Instant Dungeon Raid protocol!
+  Future<void> completeDungeonRaid({
+    required DungeonGate gate,
+    required int repsCompleted,
+    required int elapsedSec,
+  }) async {
+    if (isBusyAction) return;
+    isBusyAction = true;
+    notifyListeners();
+    try {
+      final reps = repsCompleted > 0 ? repsCompleted : gate.targetReps;
+      totalLifetimeReps += reps;
+      totalLifetimeSets += 4;
+      totalWorkoutsCompleted += 1;
+      if (streakDays == 0) streakDays = 1;
+      _creditDailyVolume(reps);
+      completedDungeonIds.add(gate.id);
+
+      for (final m in gate.musclesHit) {
+        recoveryMap[m] = ((recoveryMap[m] ?? 90) - 18).clamp(25, 100);
+      }
+
+      workoutHistory = [
+        WorkoutLogEntry(
+          id: 'dun_${DateTime.now().millisecondsSinceEpoch}',
+          timestampIso: DateTime.now().toIso8601String(),
+          title: gate.title,
+          mode: 'dungeon',
+          totalReps: reps,
+          totalSets: 4,
+          durationSec: elapsedSec,
+          xpEarned: gate.xpReward,
+          musclesHit: gate.musclesHit,
+          highlightNote: '${gate.rankLetter}-Rank ${gate.modeLabel} cleared',
+        ),
+        ...workoutHistory,
+      ];
+
+      _awardXpWithCelebration(
+        gate.xpReward,
+        fallbackCelebration: SystemCelebrationEvent(
+          badgeTag: 'DUNGEON CLEARED',
+          headline: gate.title.toUpperCase(),
+          subtitle: '${gate.rankLetter}-Rank ${gate.modeLabel} conquered in ${(elapsedSec / 60).floor()}m ${(elapsedSec % 60).toString().padLeft(2, "0")}s.',
+          rankLetter: gate.rankLetter,
+          accentColor: gate.accentColor,
+          statHighlights: [
+            ('OUTPUT', '$reps REPS'),
+            ('REWARD', '+${gate.xpReward} XP'),
+          ],
+        ),
+      );
+      await _persist();
+      await updater.postSystemNotification(
+        title: '⚔️ Dungeon Gate Cleared!',
+        body: '${gate.title} conquered (+${gate.xpReward} XP)',
+      );
     } finally {
       isBusyAction = false;
       notifyListeners();
@@ -680,7 +1152,7 @@ class SoloRepository extends ChangeNotifier {
 
   Future<String> joinChallengeByCode(String code) async {
     final uid = firebase.currentUser?.uid;
-    if (uid == null) throw Exception('Sign in first (Settings → Account) to join cloud challenges.');
+    if (uid == null) throw Exception('Sign in first (Config → Account) to join cloud challenges.');
     final extracted = SoloLinks.extractCode(code);
     final title = await firebase.joinChallengeByCode(
       myUid: uid,
@@ -755,7 +1227,7 @@ class SoloRepository extends ChangeNotifier {
       if (decoded['profile'] is! Map<String, dynamic>) return false;
       _hydrateFromMap(decoded);
       await _persist();
-      showBanner('BACKUP RESTORED', 'Profile, PRs & Challenges restored cleanly.', violet: false);
+      showBanner('BACKUP RESTORED', 'Profile, PRs, Status & Challenges restored cleanly.', violet: false);
       notifyListeners();
       return true;
     } catch (_) {
@@ -765,6 +1237,7 @@ class SoloRepository extends ChangeNotifier {
 
   @override
   void dispose() {
+    _restTicker?.cancel();
     _chSub?.cancel();
     _alertSub?.cancel();
     super.dispose();

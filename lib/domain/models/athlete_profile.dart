@@ -39,6 +39,26 @@ class BodyProportions {
       );
 }
 
+class BodyWeightEntry {
+  const BodyWeightEntry({
+    required this.dateIso,
+    required this.weightKg,
+  });
+
+  final String dateIso;
+  final double weightKg;
+
+  Map<String, dynamic> toJson() => {
+        'dateIso': dateIso,
+        'weightKg': weightKg,
+      };
+
+  factory BodyWeightEntry.fromJson(Map<String, dynamic> j) => BodyWeightEntry(
+        dateIso: j['dateIso'] as String? ?? DateTime.now().toIso8601String(),
+        weightKg: (j['weightKg'] as num?)?.toDouble() ?? 75.0,
+      );
+}
+
 class AthleteProfile {
   const AthleteProfile({
     this.uid,
@@ -62,9 +82,14 @@ class AthleteProfile {
     this.prs = const {'pushup': 20, 'pullup': 5, 'squat': 40, 'plank': 60},
     this.baselineMaxes = const {'pushup': 20, 'pullup': 5, 'squat': 40, 'plank': 60},
     this.proportions = const BodyProportions(),
-    this.avatarAppearance = 'anatomy', // anatomy (Full Open-Source 3D Muscles) | suit (Dark X-Ray)
+    this.avatarAppearance = 'anatomy', // anatomy | suit
     this.geminiApiKey = '',
     this.onboardingComplete = false,
+    this.themePreset = 'systemCyan',
+    this.reducedMotion = false,
+    this.hapticsEnabled = true,
+    this.equippedTitle = 'Awakened Hunter',
+    this.weightHistory = const [],
   });
 
   final String? uid;
@@ -91,6 +116,11 @@ class AthleteProfile {
   final String avatarAppearance; // suit | anatomy
   final String geminiApiKey;
   final bool onboardingComplete;
+  final String themePreset;
+  final bool reducedMotion;
+  final bool hapticsEnabled;
+  final String equippedTitle;
+  final List<BodyWeightEntry> weightHistory;
 
   double get bmi {
     final hM = (heightCm / 100.0).clamp(1.2, 2.4);
@@ -103,7 +133,13 @@ class AthleteProfile {
   }
 
   static String sanitizeUsername(String raw) {
-    final cleaned = raw.trim().toLowerCase().replaceAll(RegExp(r'^@+'), '').replaceAll(RegExp(r'[^a-z0-9_]'), '_').replaceAll(RegExp(r'_+'), '_').replaceAll(RegExp(r'^_|_$'), '');
+    final cleaned = raw
+        .trim()
+        .toLowerCase()
+        .replaceAll(RegExp(r'^@+'), '')
+        .replaceAll(RegExp(r'[^a-z0-9_]'), '_')
+        .replaceAll(RegExp(r'_+'), '_')
+        .replaceAll(RegExp(r'^_|_$'), '');
     if (cleaned.length > 24) return cleaned.substring(0, 24);
     return cleaned;
   }
@@ -135,6 +171,11 @@ class AthleteProfile {
     String? avatarAppearance,
     String? geminiApiKey,
     bool? onboardingComplete,
+    String? themePreset,
+    bool? reducedMotion,
+    bool? hapticsEnabled,
+    String? equippedTitle,
+    List<BodyWeightEntry>? weightHistory,
   }) =>
       AthleteProfile(
         uid: clearUid ? null : (uid ?? this.uid),
@@ -161,6 +202,11 @@ class AthleteProfile {
         avatarAppearance: avatarAppearance != null ? _normalizeAppearance(avatarAppearance) : this.avatarAppearance,
         geminiApiKey: geminiApiKey ?? this.geminiApiKey,
         onboardingComplete: onboardingComplete ?? this.onboardingComplete,
+        themePreset: themePreset ?? this.themePreset,
+        reducedMotion: reducedMotion ?? this.reducedMotion,
+        hapticsEnabled: hapticsEnabled ?? this.hapticsEnabled,
+        equippedTitle: equippedTitle ?? this.equippedTitle,
+        weightHistory: weightHistory ?? this.weightHistory,
       );
 
   Map<String, dynamic> toJson() => {
@@ -188,6 +234,11 @@ class AthleteProfile {
         'avatarAppearance': avatarAppearance,
         'geminiApiKey': geminiApiKey,
         'onboardingComplete': onboardingComplete,
+        'themePreset': themePreset,
+        'reducedMotion': reducedMotion,
+        'hapticsEnabled': hapticsEnabled,
+        'equippedTitle': equippedTitle,
+        'weightHistory': weightHistory.map((e) => e.toJson()).toList(),
       };
 
   factory AthleteProfile.fromJson(Map<String, dynamic> j) => AthleteProfile(
@@ -225,5 +276,13 @@ class AthleteProfile {
         avatarAppearance: _normalizeAppearance(j['avatarAppearance'] as String?),
         geminiApiKey: j['geminiApiKey'] as String? ?? '',
         onboardingComplete: j['onboardingComplete'] as bool? ?? false,
+        themePreset: j['themePreset'] as String? ?? 'systemCyan',
+        reducedMotion: j['reducedMotion'] as bool? ?? false,
+        hapticsEnabled: j['hapticsEnabled'] as bool? ?? true,
+        equippedTitle: j['equippedTitle'] as String? ?? 'Awakened Hunter',
+        weightHistory: (j['weightHistory'] as List<dynamic>? ?? [])
+            .whereType<Map<String, dynamic>>()
+            .map(BodyWeightEntry.fromJson)
+            .toList(),
       );
 }

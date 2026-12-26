@@ -2,20 +2,30 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../data/repositories/solo_repository.dart';
+import '../../../data/services/dungeon_engine.dart';
 import '../../../data/services/program_engine.dart';
 import '../../../domain/models/workout_plan.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/anatomy_viewport.dart';
+import '../../core/widgets/solo_hud.dart';
 
+/// Multi-Mode Combat Arena:
+/// 0. DAILY QUEST (3D/2D Demos, Isometric Hold Timer, Quick Presets, Global Rest, Quick Swap)
+/// 1. DUNGEON GATES (EMOM / AMRAP / Tabata / S-Rank Red Gate interactive timers)
+/// 2. 20-MOVE CODEX (Searchable, muscle-filterable 3D Library + Freestyle Set Logger)
 class WorkoutScreen extends StatefulWidget {
   const WorkoutScreen({
     super.key,
     required this.repo,
     this.initialDemoKey,
+    this.requestedMode = 0,
+    this.requestNonce = 0,
   });
 
   final SoloRepository repo;
   final String? initialDemoKey;
+  final int requestedMode;
+  final int requestNonce;
 
   @override
   State<WorkoutScreen> createState() => _WorkoutScreenState();
@@ -23,6 +33,9 @@ class WorkoutScreen extends StatefulWidget {
 
 class _WorkoutScreenState extends State<WorkoutScreen> {
   final AnatomyViewportController _viewer = AnatomyViewportController();
+  final TextEditingController _codexSearchCtrl = TextEditingController();
+
+  int _mode = 0; // 0 = Daily Quest, 1 = Dungeon Gates, 2 = 20-Move Codex
   int _selectedIdx = 0;
   int _repsInput = 16;
   EffortRating _effort = EffortRating.solid;
@@ -30,80 +43,196 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
   bool _mode2D = false;
   bool _prAttemptMode = false;
 
-  // Optional free-preview movement from the 18-Movement Library or tapping a resting muscle!
-  MovementCatalogItem? _previewMove;
+  // Session telemetry stopwatch
+  int _sessionSec = 0;
+  int _sessionReps = 0;
+  Timer? _sessionTimer;
 
-  int _restRemaining = 0;
-  Timer? _restTimer;
+  // Isometric Hold Timer (for Plank / Side Plank exercises)
+  int _holdElapsedSec = 0;
+  bool _holdRunning = false;
+  Timer? _holdTimer;
+
+  // Codex / Freestyle state
+  MovementCatalogItem _codexSelected = ProgramEngine.movementLibrary.first;
+  String _codexFilter = 'ALL';
+  int _freestyleReps = 12;
+
+  // Active Dungeon Gate combat timer state
+  DungeonGate? _activeGate;
+  int _gateRemainingSec = 0;
+  int _gateElapsedSec = 0;
+  int _gateReps = 0;
+  bool _gateRunning = false;
+  Timer? _gateTimer;
 
   @override
   void initState() {
     super.initState();
+    _mode = widget.requestedMode;
     _applyFocusDemo(widget.initialDemoKey);
+    _sessionTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() => _sessionSec += 1);
+    });
   }
 
   @override
   void didUpdateWidget(covariant WorkoutScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.initialDemoKey != null && widget.initialDemoKey != oldWidget.initialDemoKey) {
+    if (widget.requestNonce != oldWidget.requestNonce) {
+      setState(() => _mode = widget.requestedMode);
+      _applyFocusDemo(widget.initialDemoKey);
+    } else if (widget.initialDemoKey != null && widget.initialDemoKey != oldWidget.initialDemoKey) {
       _applyFocusDemo(widget.initialDemoKey);
     }
   }
 
   void _applyFocusDemo(String? focusKey) {
     final exs = widget.repo.currentQuest.exercises;
-    if (exs.isEmpty) return;
     if (focusKey != null && focusKey.isNotEmpty) {
+      final libFound = ProgramEngine.movementLibrary.where((m) => m.demoKey == focusKey);
+      if (libFound.isNotEmpty) {
+        _codexSelected = libFound.first;
+      }
       final found = exs.indexWhere((e) => e.demoKey == focusKey);
       if (found >= 0) {
         _selectedIdx = found;
-        _previewMove = null;
-      } else {
-        // Jump directly to that exact movement in the 18-movement library!
-        final libFound = ProgramEngine.movementLibrary.where((m) => m.demoKey == focusKey);
-        if (libFound.isNotEmpty) {
-          _previewMove = libFound.first;
-        }
+      } else if (libFound.isNotEmpty && _mode == 0) {
+        _mode = 2; // Jump to 20-Move Codex if tapping a non-quest muscle
       }
     }
-    if (_selectedIdx >= exs.length) _selectedIdx = 0;
-    final ex = exs[_selectedIdx];
-    _repsInput = _prAttemptMode
-        ? (widget.repo.profile.prs[ex.prKey] ?? ex.targetReps) + 2
-        : ex.targetReps;
+    if (exs.isNotEmpty) {
+      if (_selectedIdx >= exs.length) _selectedIdx = 0;
+      final ex = exs[_selectedIdx];
+      _repsInput = _prAttemptMode
+          ? (widget.repo.profile.prs[ex.prKey] ?? ex.targetReps) + 2
+          : ex.targetReps;
+    }
   }
 
-  void _startRest(int sec) {
-    _restTimer?.cancel();
-    setState(() => _restRemaining = sec);
-    _restTimer = Timer.periodic(const Duration(seconds: 1), (t) {
-      if (!mounted) {
+  // ---- Isometric Hold Timer ----
+  void _toggleHoldTimer() {
+    if (_holdRunning) {
+      _holdTimer?.cancel();
+      setState(() {
+        _holdRunning = false;
+        if (_holdElapsedSec > 0) _repsInput = _holdElapsedSec.clamp(5, 600);
+      });
+    } else {
+      if (context.solo.hapticsEnabled) HapticFeedback.mediumImpact();
+      setState(() => _holdRunning = true);
+      _holdTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+        if (!mounted) {
+          t.cancel();
+          return;
+        }
+        setState(() {
+          _holdElapsedSec += 1;
+          _repsInput = _holdElapsedSec.clamp(1, 600);
+        });
+      });
+    }
+  }
+
+  void _resetHoldTimer() {
+    _holdTimer?.cancel();
+    setState(() {
+      _holdRunning = false;
+      _holdElapsedSec = 0;
+    });
+  }
+
+  // ---- Active Dungeon Gate Timer (Cancellable + Haptic Phase Transitions) ----
+  void _enterGate(DungeonGate gate) {
+    _gateTimer?.cancel();
+    if (context.solo.hapticsEnabled) HapticFeedback.heavyImpact();
+    setState(() {
+      _activeGate = gate;
+      _gateRemainingSec = gate.totalSeconds;
+      _gateElapsedSec = 0;
+      _gateReps = 0;
+      _gateRunning = true;
+    });
+    _startGateTicker();
+  }
+
+  void _startGateTicker() {
+    _gateTimer?.cancel();
+    _gateTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted || _activeGate == null) {
         t.cancel();
         return;
       }
-      if (_restRemaining <= 1) {
+      if (!_gateRunning) return;
+      if (_gateRemainingSec <= 1) {
         t.cancel();
-        HapticFeedback.mediumImpact();
-        setState(() => _restRemaining = 0);
+        if (context.solo.hapticsEnabled) HapticFeedback.heavyImpact();
+        setState(() {
+          _gateRemainingSec = 0;
+          _gateRunning = false;
+        });
+        _finishActiveGate();
       } else {
-        setState(() => _restRemaining -= 1);
+        setState(() {
+          _gateRemainingSec -= 1;
+          _gateElapsedSec += 1;
+        });
+        final g = _activeGate!;
+        if (g.restSeconds > 0) {
+          final cycle = g.workSeconds + g.restSeconds;
+          final pos = _gateElapsedSec % cycle;
+          if (pos == 0 || pos == g.workSeconds) {
+            if (context.solo.hapticsEnabled) HapticFeedback.mediumImpact();
+          }
+        }
       }
     });
   }
 
-  void _openMovementLibrary() {
+  void _abortActiveGate() {
+    _gateTimer?.cancel();
+    setState(() {
+      _activeGate = null;
+      _gateRunning = false;
+      _gateRemainingSec = 0;
+      _gateElapsedSec = 0;
+      _gateReps = 0;
+    });
+    widget.repo.showBanner('GATE ABORTED', 'Dungeon timer stopped cleanly.', violet: false);
+  }
+
+  Future<void> _finishActiveGate() async {
+    final gate = _activeGate;
+    if (gate == null) return;
+    _gateTimer?.cancel();
+    final reps = _gateReps > 0 ? _gateReps : gate.targetReps;
+    final elapsed = _gateElapsedSec > 0 ? _gateElapsedSec : gate.totalSeconds;
+    setState(() {
+      _activeGate = null;
+      _gateRunning = false;
+      _sessionReps += reps;
+    });
+    await widget.repo.completeDungeonRaid(
+      gate: gate,
+      repsCompleted: reps,
+      elapsedSec: elapsed,
+    );
+  }
+
+  void _openQuickSwapSheet(int exerciseIndex) {
+    final solo = context.solo;
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: SoloColors.panel,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        side: BorderSide(color: SoloColors.borderBright),
+      backgroundColor: solo.panel,
+      shape: RoundedRectangleBorder(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        side: BorderSide(color: solo.borderBright),
       ),
       builder: (ctx) => DraggableScrollableSheet(
         expand: false,
-        initialChildSize: 0.72,
-        maxChildSize: 0.92,
+        initialChildSize: 0.68,
+        maxChildSize: 0.90,
         builder: (ctx, scrollCtrl) => Column(
           children: [
             const SizedBox(height: 10),
@@ -112,24 +241,17 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
               height: 4,
               decoration: BoxDecoration(color: SoloColors.textDim, borderRadius: BorderRadius.circular(99)),
             ),
-            const Padding(
-              padding: EdgeInsets.fromLTRB(18, 12, 18, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '18 BIOMECHANICAL 3D MOVEMENTS',
-                          style: TextStyle(color: SoloColors.cyan, fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: 1.2),
-                        ),
-                        SizedBox(height: 2),
-                        Text('Tap any exercise to inspect its 3D form', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-                      ],
-                    ),
-                  ),
-                ],
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 12, 18, 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('[ QUICK EXERCISE SWAP ]', style: SoloText.label(10, color: solo.accent)),
+                    Text('Replace Exercise in Today\'s Quest', style: SoloText.display(20)),
+                  ],
+                ),
               ),
             ),
             Expanded(
@@ -140,19 +262,18 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                 separatorBuilder: (_, _) => const SizedBox(height: 8),
                 itemBuilder: (ctx, i) {
                   final item = ProgramEngine.movementLibrary[i];
-                  final active = _previewMove?.demoKey == item.demoKey;
                   return InkWell(
-                    onTap: () {
+                    onTap: () async {
                       Navigator.pop(ctx);
-                      setState(() => _previewMove = item);
+                      await widget.repo.swapQuestExercise(exerciseIndex, item);
                     },
                     borderRadius: BorderRadius.circular(13),
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
                       decoration: BoxDecoration(
-                        color: active ? SoloColors.cyan.withValues(alpha: 0.16) : SoloColors.obsidian,
+                        color: solo.obsidian,
                         borderRadius: BorderRadius.circular(13),
-                        border: Border.all(color: active ? SoloColors.cyan : SoloColors.borderDim),
+                        border: Border.all(color: solo.borderDim),
                       ),
                       child: Row(
                         children: [
@@ -160,13 +281,12 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(item.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
-                                const SizedBox(height: 2),
-                                Text(item.muscleLabel, style: const TextStyle(color: SoloColors.textMuted, fontSize: 11.5)),
+                                Text(item.name, style: SoloText.display(16.5)),
+                                Text(item.muscleLabel, style: SoloText.body(11.5, color: SoloColors.textMuted)),
                               ],
                             ),
                           ),
-                          const Icon(Icons.play_circle_outline_rounded, color: SoloColors.cyan, size: 22),
+                          Icon(Icons.swap_horiz_rounded, color: solo.accent),
                         ],
                       ),
                     ),
@@ -182,12 +302,56 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
 
   @override
   void dispose() {
-    _restTimer?.cancel();
+    _sessionTimer?.cancel();
+    _holdTimer?.cancel();
+    _gateTimer?.cancel();
+    _codexSearchCtrl.dispose();
     super.dispose();
+  }
+
+  String _fmtMmSs(int totalSec) {
+    final m = (totalSec ~/ 60).toString().padLeft(2, '0');
+    final s = (totalSec % 60).toString().padLeft(2, '0');
+    return '$m:$s';
   }
 
   @override
   Widget build(BuildContext context) {
+    final solo = context.solo;
+    final bottomInset = MediaQuery.of(context).padding.bottom + 94;
+
+    return SafeArea(
+      bottom: false,
+      child: ListView(
+        padding: EdgeInsets.fromLTRB(14, 10, 14, bottomInset),
+        children: [
+          // Top Mode Selector (DAILY QUEST | DUNGEON GATES | 20-MOVE CODEX)
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: solo.obsidian,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: solo.borderDim),
+            ),
+            child: Row(
+              children: [
+                _ModeTab(label: 'DAILY QUEST', active: _mode == 0, onTap: () => setState(() => _mode = 0)),
+                _ModeTab(label: 'DUNGEONS', active: _mode == 1, onTap: () => setState(() => _mode = 1)),
+                _ModeTab(label: '20 CODEX', active: _mode == 2, onTap: () => setState(() => _mode = 2)),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+
+          if (_mode == 0) _buildDailyQuestArena(solo),
+          if (_mode == 1) _buildDungeonArena(solo),
+          if (_mode == 2) _buildCodexArena(solo),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDailyQuestArena(SoloTokens solo) {
     final exs = widget.repo.currentQuest.exercises;
     if (exs.isEmpty) {
       return const Center(child: Text('No exercises scheduled today.'));
@@ -196,17 +360,15 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
     final ex = exs[_selectedIdx];
     final currentPr = widget.repo.profile.prs[ex.prKey] ?? ex.targetReps;
     final prReady = widget.repo.prTrial.isTrialReady;
-
-    final activeDemoKey = _previewMove?.demoKey ?? ex.demoKey;
-    final activeTitle = _previewMove?.name ?? ex.name;
-    final activeCues = _previewMove?.cues ?? ex.cues;
     final p = widget.repo.profile;
+    final restRem = widget.repo.restRemainingSec;
+    final estKcal = (_sessionReps * 0.42 + _sessionSec * 0.04).round();
 
     final viewerState = {
       'mode': 'targets',
       'clothMode': p.avatarAppearance,
       'sex': p.sex,
-      'exercise': activeDemoKey,
+      'exercise': ex.demoKey,
       'slowMo': _slowMo,
       'mode2D': _mode2D,
       'prMode': _prAttemptMode,
@@ -214,423 +376,860 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
       'morph': p.proportions.toJson(),
     };
 
-    return SafeArea(
-      bottom: false,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
-        children: [
-          // Header
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Live Session Telemetry Strip
+        Row(
+          children: [
+            _TelemetryChip(icon: Icons.schedule_rounded, label: _fmtMmSs(_sessionSec), color: solo.accent),
+            const SizedBox(width: 7),
+            _TelemetryChip(icon: Icons.bolt_rounded, label: '$_sessionReps REPS', color: solo.secondary),
+            const SizedBox(width: 7),
+            _TelemetryChip(icon: Icons.local_fire_department_rounded, label: '~$estKcal KCAL', color: SoloColors.amber),
+            const Spacer(),
+            GestureDetector(
+              onTap: () => _openQuickSwapSheet(_selectedIdx),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: solo.obsidian,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: solo.borderBright),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      _previewMove != null
-                          ? '3D FORM LIBRARY PREVIEW'
-                          : (_prAttemptMode
-                              ? '⚡ PR TRIAL MODE ACTIVE'
-                              : 'ACTIVE QUEST • EXERCISE ${_selectedIdx + 1}/${exs.length}'),
-                      style: TextStyle(
-                        color: _prAttemptMode ? SoloColors.violet : SoloColors.cyan,
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.2,
+                    Icon(Icons.swap_horiz_rounded, size: 14, color: solo.accent),
+                    const SizedBox(width: 4),
+                    Text('SWAP', style: SoloText.label(10, color: solo.accent)),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+
+        // Title
+        Text(
+          _prAttemptMode
+              ? '[ ⚡ PR BREAKTHROUGH TRIAL ACTIVE ]'
+              : '[ EXERCISE ${_selectedIdx + 1}/${exs.length} • ${ex.muscleKey.toUpperCase()} ]',
+          style: SoloText.label(10.5, color: _prAttemptMode ? solo.secondary : solo.accent),
+        ),
+        Text(ex.name, style: SoloText.display(23, height: 1.05)),
+        const SizedBox(height: 8),
+
+        // Exercise Switcher Chips
+        SizedBox(
+          height: 36,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: exs.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 7),
+            itemBuilder: (ctx, i) {
+              final item = exs[i];
+              final active = i == _selectedIdx;
+              return ChoiceChip(
+                label: Text(
+                  '${item.isCompleted ? "✓ " : ""}${item.name.split(" ").first} (${item.completedSets}/${item.sets})',
+                  style: SoloText.body(
+                    11.5,
+                    weight: FontWeight.w700,
+                    color: active ? SoloColors.voidBg : SoloColors.textMain,
+                  ),
+                ),
+                selected: active,
+                selectedColor: solo.accent,
+                backgroundColor: solo.panel,
+                side: BorderSide(
+                  color: item.isCompleted ? SoloColors.emerald : solo.borderDim,
+                ),
+                onSelected: (_) {
+                  _resetHoldTimer();
+                  setState(() {
+                    _selectedIdx = i;
+                    _repsInput = _prAttemptMode
+                        ? (widget.repo.profile.prs[item.prKey] ?? item.targetReps) + 2
+                        : item.targetReps;
+                  });
+                },
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 11),
+
+        // Cinema 3D Skinned Demo Stage
+        _build3dStage(
+          solo: solo,
+          viewerState: viewerState,
+          prBadge: 'PR: $currentPr ${ex.unit}',
+          cues: ex.cues,
+          accentOverride: _prAttemptMode ? solo.secondary : null,
+        ),
+        const SizedBox(height: 12),
+
+        // PR Trial Banner when unlocked
+        if (prReady)
+          SystemWindowCard(
+            margin: const EdgeInsets.only(bottom: 12),
+            accentColor: solo.secondary,
+            highlighted: _prAttemptMode,
+            chamfer: 10,
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('[ ⚡ PR TRIAL UNLOCKED ]', style: SoloText.label(10.5, color: solo.secondary)),
+                      Text(
+                        'Test your 1-set max & broadcast to Rivals.',
+                        style: SoloText.body(11.5, color: SoloColors.textMuted),
                       ),
-                    ),
-                    const SizedBox(height: 2),
+                    ],
+                  ),
+                ),
+                Switch(
+                  value: _prAttemptMode,
+                  activeThumbColor: solo.secondary,
+                  onChanged: (v) {
+                    setState(() {
+                      _prAttemptMode = v;
+                      _repsInput = v ? currentPr + 2 : ex.targetReps;
+                    });
+                  },
+                ),
+              ],
+            ),
+          ),
+
+        // Built-in Isometric Hold Timer when exercise uses seconds (Plank / Side Plank)
+        if (ex.unit == 'sec')
+          SystemWindowCard(
+            margin: const EdgeInsets.only(bottom: 12),
+            accentColor: solo.accent,
+            chamfer: 11,
+            padding: const EdgeInsets.all(13),
+            child: Row(
+              children: [
+                ReadinessGauge(
+                  progress: (_holdElapsedSec / ex.targetReps.clamp(1, 300)).clamp(0.0, 1.0),
+                  centerText: '${_holdElapsedSec}s',
+                  subText: 'HOLD',
+                  color: _holdRunning ? SoloColors.emerald : solo.accent,
+                  size: 68,
+                  strokeWidth: 5.5,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('ISOMETRIC HOLD TIMER', style: SoloText.label(10, color: solo.accent)),
+                      Text(
+                        'Target: ${ex.targetReps}s — auto-fills your set log.',
+                        style: SoloText.body(11.5, color: SoloColors.textMuted),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TactileSystemButton(
+                              label: _holdRunning ? 'PAUSE' : 'START HOLD',
+                              compact: true,
+                              accentColor: _holdRunning ? SoloColors.amber : SoloColors.emerald,
+                              onPressed: _toggleHoldTimer,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          TactileSystemButton(
+                            label: 'RESET',
+                            compact: true,
+                            filled: false,
+                            onPressed: _resetHoldTimer,
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+        // Guided Set-by-Set Tracker Card
+        SystemWindowCard(
+          chamfer: 14,
+          highlighted: restRem > 0,
+          accentColor: restRem > 0 ? SoloColors.amber : solo.accent,
+          child: Column(
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'SET ${(ex.completedSets + 1).clamp(1, ex.sets)} OF ${ex.sets}',
+                    style: SoloText.display(18, letterSpacing: 1.2),
+                  ),
+                  if (restRem > 0)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        GestureDetector(
+                          onTap: () => widget.repo.adjustGlobalRestTimer(-15),
+                          child: _RestAdjustBtn(label: '-15s'),
+                        ),
+                        const SizedBox(width: 5),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: SoloColors.amber.withValues(alpha: 0.2),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: SoloColors.amber),
+                          ),
+                          child: Text(
+                            _fmtMmSs(restRem),
+                            style: SoloText.mono(12, color: SoloColors.amber),
+                          ),
+                        ),
+                        const SizedBox(width: 5),
+                        GestureDetector(
+                          onTap: () => widget.repo.adjustGlobalRestTimer(15),
+                          child: _RestAdjustBtn(label: '+15s'),
+                        ),
+                        const SizedBox(width: 5),
+                        GestureDetector(
+                          onTap: widget.repo.cancelGlobalRestTimer,
+                          child: _RestAdjustBtn(label: 'SKIP', color: SoloColors.crimson),
+                        ),
+                      ],
+                    )
+                  else
                     Text(
-                      activeTitle,
-                      style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+                      'TARGET: ${ex.targetReps} ${ex.unit.toUpperCase()}',
+                      style: SoloText.mono(11.5, color: SoloColors.textMuted),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+
+              // Precision Tabular Rep Stepper + Quick Presets
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: solo.obsidian,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: solo.borderDim),
+                ),
+                child: Column(
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        _StepBtn(
+                          icon: Icons.remove,
+                          accent: solo.accent,
+                          onTap: () => setState(() => _repsInput = (_repsInput - 1).clamp(1, 400)),
+                        ),
+                        Column(
+                          children: [
+                            Text('$_repsInput', style: SoloText.mono(34, color: Colors.white, height: 1.0)),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${ex.unit.toUpperCase()} COMPLETED',
+                              style: SoloText.label(10, color: solo.accent),
+                            ),
+                          ],
+                        ),
+                        _StepBtn(
+                          icon: Icons.add,
+                          accent: solo.accent,
+                          onTap: () => setState(() => _repsInput = (_repsInput + 1).clamp(1, 400)),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        _QuickPresetChip(
+                          label: '-5',
+                          onTap: () => setState(() => _repsInput = (_repsInput - 5).clamp(1, 400)),
+                        ),
+                        const SizedBox(width: 6),
+                        _QuickPresetChip(
+                          label: 'TARGET (${ex.targetReps})',
+                          accent: solo.accent,
+                          onTap: () => setState(() => _repsInput = ex.targetReps),
+                        ),
+                        const SizedBox(width: 6),
+                        _QuickPresetChip(
+                          label: '+5',
+                          onTap: () => setState(() => _repsInput = (_repsInput + 5).clamp(1, 400)),
+                        ),
+                      ],
                     ),
                   ],
                 ),
               ),
-              OutlinedButton.icon(
-                onPressed: _openMovementLibrary,
-                icon: const Icon(Icons.view_list_rounded, size: 16),
-                label: const Text('18 MOVES', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: SoloColors.cyan,
-                  side: const BorderSide(color: SoloColors.borderBright),
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              const SizedBox(height: 12),
+
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text('SET EFFORT FEEDBACK', style: SoloText.label(10, color: SoloColors.textMuted)),
+                  Text(
+                    'Easy Streak: ${widget.repo.prTrial.consecutiveEasyLogs}/3',
+                    style: SoloText.mono(
+                      10.5,
+                      color: widget.repo.prTrial.consecutiveEasyLogs >= 3
+                          ? solo.secondary
+                          : SoloColors.emerald,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 7),
+              Row(
+                children: [
+                  _EffortBtn(
+                    label: 'Too Easy',
+                    active: _effort == EffortRating.tooEasy,
+                    color: SoloColors.emerald,
+                    onTap: () => setState(() => _effort = EffortRating.tooEasy),
+                  ),
+                  const SizedBox(width: 8),
+                  _EffortBtn(
+                    label: 'Solid',
+                    active: _effort == EffortRating.solid,
+                    color: solo.accent,
+                    onTap: () => setState(() => _effort = EffortRating.solid),
+                  ),
+                  const SizedBox(width: 8),
+                  _EffortBtn(
+                    label: 'Maxed Out',
+                    active: _effort == EffortRating.maxedOut,
+                    color: SoloColors.crimson,
+                    onTap: () => setState(() => _effort = EffortRating.maxedOut),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+
+              SizedBox(
+                width: double.infinity,
+                child: TactileSystemButton(
+                  label: _prAttemptMode
+                      ? '⚡ LOG PR & NOTIFY RIVALS'
+                      : 'COMPLETE SET & START REST',
+                  accentColor: _prAttemptMode ? solo.secondary : solo.accent,
+                  loading: widget.repo.isBusyAction,
+                  onPressed: widget.repo.isBusyAction
+                      ? null
+                      : () async {
+                          if (solo.hapticsEnabled) HapticFeedback.mediumImpact();
+                          final logged = _repsInput;
+                          _resetHoldTimer();
+                          await widget.repo.logSet(
+                            exerciseIndex: _selectedIdx,
+                            repsDone: logged,
+                            effort: _effort,
+                            isPrTrialAttempt: _prAttemptMode,
+                          );
+                          if (!mounted) return;
+                          setState(() => _sessionReps += logged);
+                          if (_prAttemptMode) {
+                            setState(() => _prAttemptMode = false);
+                          } else {
+                            widget.repo.startGlobalRestTimer(ex.restSec, label: ex.name);
+                          }
+                        },
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 10),
+        ),
+      ],
+    );
+  }
 
-          // Exercise Switcher Pills for Today's Quest
-          SizedBox(
-            height: 36,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: exs.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 7),
-              itemBuilder: (ctx, i) {
-                final item = exs[i];
-                final active = _previewMove == null && i == _selectedIdx;
-                return ChoiceChip(
-                  label: Text(
-                    '${item.isCompleted ? "✓ " : ""}${item.name.split(" ").first} (${item.completedSets}/${item.sets})',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                      color: active ? SoloColors.voidBg : SoloColors.textMain,
-                    ),
-                  ),
-                  selected: active,
-                  selectedColor: SoloColors.cyan,
-                  backgroundColor: SoloColors.panel,
-                  side: BorderSide(
-                    color: item.isCompleted ? SoloColors.violet : SoloColors.borderDim,
-                  ),
-                  onSelected: (_) {
-                    setState(() {
-                      _previewMove = null;
-                      _selectedIdx = i;
-                      _repsInput = _prAttemptMode
-                          ? (widget.repo.profile.prs[item.prKey] ?? item.targetReps) + 2
-                          : item.targetReps;
-                    });
-                  },
-                );
-              },
-            ),
-          ),
-          const SizedBox(height: 12),
+  Widget _buildDungeonArena(SoloTokens solo) {
+    final active = _activeGate;
+    if (active != null) {
+      final cycle = active.workSeconds + active.restSeconds;
+      final isRestPhase = active.restSeconds > 0 && (_gateElapsedSec % cycle) >= active.workSeconds;
+      final phaseColor = isRestPhase ? SoloColors.amber : active.accentColor;
+      final progress = active.totalSeconds <= 0
+          ? 0.0
+          : (1.0 - (_gateRemainingSec / active.totalSeconds)).clamp(0.0, 1.0);
 
-          // Cinema 3D Skinned Demo Stage (with 0.5x Slow-Mo + 2D Biomechanics + Correct/Mistake Form)
-          Container(
-            height: 336,
-            decoration: BoxDecoration(
-              color: SoloColors.obsidian,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: _prAttemptMode ? SoloColors.violet : SoloColors.borderBright,
-              ),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: Stack(
+      return Column(
+        children: [
+          SystemWindowCard(
+            highlighted: true,
+            accentColor: phaseColor,
+            chamfer: 16,
+            child: Column(
               children: [
-                AnatomyViewport(
-                  controller: _viewer,
-                  initialState: viewerState,
-                ),
-                Positioned(
-                  top: 10,
-                  left: 10,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: SoloColors.obsidian.withValues(alpha: 0.85),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: SoloColors.borderDim),
-                    ),
-                    child: Text(
-                      'PR: $currentPr ${ex.unit}',
-                      style: TextStyle(
-                        color: _prAttemptMode ? SoloColors.violet : SoloColors.cyan,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
+                Row(
+                  children: [
+                    HexRankCrest(rankLetter: active.rankLetter, color: active.accentColor, size: 46),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '[ ${active.modeLabel} • ${isRestPhase ? "RECOVERY WINDOW" : "COMBAT PHASE"} ]',
+                            style: SoloText.label(10, color: phaseColor),
+                          ),
+                          Text(active.title, style: SoloText.display(20)),
+                        ],
                       ),
                     ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                ReadinessGauge(
+                  progress: progress,
+                  centerText: _fmtMmSs(_gateRemainingSec),
+                  subText: isRestPhase ? 'REST' : 'WORK',
+                  color: phaseColor,
+                  size: 162,
+                  strokeWidth: 10,
+                ),
+                const SizedBox(height: 16),
+
+                // Live Rep Counter inside Dungeon
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: solo.obsidian,
+                    borderRadius: BorderRadius.circular(13),
+                    border: Border.all(color: active.accentColor.withValues(alpha: 0.45)),
                   ),
-                ),
-                Positioned(
-                  top: 10,
-                  right: 10,
-                  child: Row(
+                  child: Column(
                     children: [
-                      _DemoToggle(
-                        label: '0.5× SLOW',
-                        active: _slowMo,
-                        onTap: () => setState(() => _slowMo = !_slowMo),
+                      Text('VERIFIED REPS LOGGED', style: SoloText.label(10, color: SoloColors.textMuted)),
+                      const SizedBox(height: 2),
+                      Text(
+                        '$_gateReps / ${active.targetReps}',
+                        style: SoloText.mono(26, color: Colors.white),
                       ),
-                      const SizedBox(width: 6),
-                      _DemoToggle(
-                        label: _mode2D ? '2D ON' : '3D / 2D',
-                        active: _mode2D,
-                        onTap: () => setState(() => _mode2D = !_mode2D),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          _QuickPresetChip(
+                            label: '+1 REP',
+                            accent: active.accentColor,
+                            onTap: () => setState(() => _gateReps += 1),
+                          ),
+                          const SizedBox(width: 7),
+                          _QuickPresetChip(
+                            label: '+5 REPS',
+                            accent: active.accentColor,
+                            onTap: () => setState(() => _gateReps += 5),
+                          ),
+                          const SizedBox(width: 7),
+                          _QuickPresetChip(
+                            label: '+10 REPS',
+                            accent: active.accentColor,
+                            onTap: () => setState(() => _gateReps += 10),
+                          ),
+                        ],
                       ),
                     ],
                   ),
                 ),
-                Positioned(
-                  bottom: 10,
-                  left: 10,
-                  right: 10,
-                  child: Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: activeCues
-                        .map(
-                          (c) => Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: SoloColors.obsidian.withValues(alpha: 0.86),
-                              borderRadius: BorderRadius.circular(7),
-                              border: Border.all(color: SoloColors.borderDim),
-                            ),
-                            child: Text(
-                              '✓ $c',
-                              style: const TextStyle(fontSize: 10.5, color: Color(0xFFCDEEFF)),
-                            ),
-                          ),
-                        )
-                        .toList(),
+                const SizedBox(height: 14),
+
+                // Protocol Steps
+                ...active.steps.map(
+                  (s) => Padding(
+                    padding: const EdgeInsets.only(bottom: 5),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(Icons.chevron_right_rounded, size: 16, color: active.accentColor),
+                        const SizedBox(width: 4),
+                        Expanded(child: Text(s, style: SoloText.body(12, color: SoloColors.textMuted))),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+
+                Row(
+                  children: [
+                    Expanded(
+                      child: TactileSystemButton(
+                        label: _gateRunning ? 'PAUSE' : 'RESUME',
+                        filled: false,
+                        accentColor: SoloColors.amber,
+                        onPressed: () => setState(() => _gateRunning = !_gateRunning),
+                      ),
+                    ),
+                    const SizedBox(width: 9),
+                    Expanded(
+                      child: TactileSystemButton(
+                        label: 'CLEAR & CLAIM +${active.xpReward} XP',
+                        accentColor: SoloColors.emerald,
+                        loading: widget.repo.isBusyAction,
+                        onPressed: widget.repo.isBusyAction ? null : _finishActiveGate,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 9),
+                SizedBox(
+                  width: double.infinity,
+                  child: TactileSystemButton(
+                    label: 'STOP / ABORT GATE',
+                    compact: true,
+                    filled: false,
+                    accentColor: SoloColors.crimson,
+                    onPressed: _abortActiveGate,
                   ),
                 ),
               ],
             ),
           ),
+        ],
+      );
+    }
 
-          if (_previewMove != null) ...[
-            const SizedBox(height: 10),
-            OutlinedButton.icon(
-              onPressed: () => setState(() => _previewMove = null),
-              icon: const Icon(Icons.arrow_back_rounded, size: 17),
-              label: Text('RETURN TO TODAY\'S QUEST (${ex.name.toUpperCase()})'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: SoloColors.cyan,
-                side: const BorderSide(color: SoloColors.borderBright),
-                padding: const EdgeInsets.symmetric(vertical: 11),
-              ),
-            ),
-          ],
-
-          const SizedBox(height: 12),
-
-          if (prReady)
-            Container(
-              margin: const EdgeInsets.only(bottom: 12),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: SoloColors.violetDeep.withValues(alpha: 0.22),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: SoloColors.violet),
-              ),
-              child: Row(
-                children: [
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '⚡ PR TRIAL UNLOCKED',
-                          style: TextStyle(
-                            color: Color(0xFFE9D5FF),
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 1.0,
-                          ),
-                        ),
-                        SizedBox(height: 2),
-                        Text(
-                          'Toggle PR Mode to test your true 1-set max & notify rivals.',
-                          style: TextStyle(color: SoloColors.textMuted, fontSize: 11.5),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Switch(
-                    value: _prAttemptMode,
-                    activeThumbColor: SoloColors.violet,
-                    onChanged: (v) {
-                      setState(() {
-                        _prAttemptMode = v;
-                        _repsInput = v ? currentPr + 2 : ex.targetReps;
-                      });
-                    },
-                  ),
-                ],
-              ),
-            ),
-
-          // Guided Set-by-Set Tracker Card
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: SoloColors.panel,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: SoloColors.borderDim),
-            ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('[ INSTANT DUNGEON GATES ]', style: SoloText.label(10.5, color: solo.accent)),
+        Text('Conditioning & Boss Timers', style: SoloText.display(23)),
+        const SizedBox(height: 4),
+        Text(
+          'High-intensity EMOM, AMRAP, Tabata & Survival protocols that award real XP, update your 20-muscle heatmap, and unlock achievements.',
+          style: SoloText.body(12, color: SoloColors.textMuted),
+        ),
+        const SizedBox(height: 14),
+        ...DungeonEngine.gates.map((gate) {
+          final cleared = widget.repo.completedDungeonIds.contains(gate.id);
+          return SystemWindowCard(
+            margin: const EdgeInsets.only(bottom: 11),
+            accentColor: gate.accentColor,
+            highlighted: gate.id == 'red_gate_100',
+            chamfer: 14,
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      'SET ${(ex.completedSets + 1).clamp(1, ex.sets)} OF ${ex.sets}',
-                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                    HexRankCrest(
+                      rankLetter: gate.rankLetter,
+                      color: gate.accentColor,
+                      size: 46,
+                      animate: false,
                     ),
-                    if (_restRemaining > 0)
-                      GestureDetector(
-                        onTap: () {
-                          _restTimer?.cancel();
-                          setState(() => _restRemaining = 0);
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: SoloColors.amber.withValues(alpha: 0.18),
-                            borderRadius: BorderRadius.circular(99),
-                            border: Border.all(color: SoloColors.amber),
-                          ),
-                          child: Text(
-                            'REST 0:${_restRemaining.toString().padLeft(2, "0")}  (TAP SKIP)',
-                            style: const TextStyle(
-                              color: SoloColors.amber,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                      )
-                    else
-                      Text(
-                        'TARGET: ${ex.targetReps} ${ex.unit}',
-                        style: const TextStyle(
-                          color: SoloColors.textMuted,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: SoloColors.obsidian,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: SoloColors.borderDim),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      _StepBtn(
-                        icon: Icons.remove,
-                        onTap: () => setState(() => _repsInput = (_repsInput - 1).clamp(1, 300)),
-                      ),
-                      Column(
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            '$_repsInput',
-                            style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w900, height: 1),
+                          Row(
+                            children: [
+                              Text(
+                                '${gate.modeLabel}  •  ${gate.durationLabel}',
+                                style: SoloText.label(10, color: gate.accentColor),
+                              ),
+                              if (cleared) ...[
+                                const SizedBox(width: 8),
+                                Text('✓ CLEARED', style: SoloText.label(9.5, color: SoloColors.emerald)),
+                              ],
+                            ],
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '${ex.unit.toUpperCase()} COMPLETED',
-                            style: const TextStyle(
-                              color: SoloColors.cyan,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 1.0,
-                            ),
-                          ),
+                          Text(gate.title, style: SoloText.display(18.5)),
                         ],
                       ),
-                      _StepBtn(
-                        icon: Icons.add,
-                        onTap: () => setState(() => _repsInput = (_repsInput + 1).clamp(1, 300)),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      'SET EFFORT FEEDBACK',
-                      style: TextStyle(color: SoloColors.textMuted, fontSize: 10.5, fontWeight: FontWeight.w700),
                     ),
-                    Text(
-                      'Easy Streak: ${widget.repo.prTrial.consecutiveEasyLogs}/3',
-                      style: TextStyle(
-                        color: widget.repo.prTrial.consecutiveEasyLogs >= 3
-                            ? SoloColors.violet
-                            : SoloColors.emerald,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: gate.accentColor.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: gate.accentColor.withValues(alpha: 0.6)),
                       ),
+                      child: Text('+${gate.xpReward} XP', style: SoloText.mono(10.5, color: gate.accentColor)),
                     ),
                   ],
                 ),
                 const SizedBox(height: 8),
-                Row(
-                  children: [
-                    _EffortBtn(
-                      label: 'Too Easy',
-                      active: _effort == EffortRating.tooEasy,
-                      color: SoloColors.emerald,
-                      onTap: () => setState(() => _effort = EffortRating.tooEasy),
-                    ),
-                    const SizedBox(width: 8),
-                    _EffortBtn(
-                      label: 'Solid',
-                      active: _effort == EffortRating.solid,
-                      color: SoloColors.cyan,
-                      onTap: () => setState(() => _effort = EffortRating.solid),
-                    ),
-                    const SizedBox(width: 8),
-                    _EffortBtn(
-                      label: 'Maxed Out',
-                      active: _effort == EffortRating.maxedOut,
-                      color: SoloColors.crimson,
-                      onTap: () => setState(() => _effort = EffortRating.maxedOut),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-
+                Text(gate.subtitle, style: SoloText.body(12, color: SoloColors.textMuted)),
+                const SizedBox(height: 10),
                 SizedBox(
                   width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: widget.repo.isBusyAction
-                        ? null
-                        : () async {
-                            HapticFeedback.mediumImpact();
-                            setState(() => _previewMove = null);
-                            await widget.repo.logSet(
-                              exerciseIndex: _selectedIdx,
-                              repsDone: _repsInput,
-                              effort: _effort,
-                              isPrTrialAttempt: _prAttemptMode,
-                            );
-                            if (!mounted) return;
-                            if (_prAttemptMode) {
-                              setState(() => _prAttemptMode = false);
-                            } else {
-                              _startRest(ex.restSec);
-                            }
-                          },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: _prAttemptMode
-                          ? SoloColors.violet
-                          : SoloColors.cyan.withValues(alpha: 0.24),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(13),
-                        side: BorderSide(
-                          color: _prAttemptMode ? SoloColors.violet : SoloColors.cyan,
-                        ),
-                      ),
-                      textStyle: const TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1.1),
-                    ),
-                    child: Text(
-                      _prAttemptMode
-                          ? '⚡ LOG PR & NOTIFY RIVALS'
-                          : 'COMPLETE SET & START REST',
-                    ),
+                  child: TactileSystemButton(
+                    label: 'ENTER ${gate.rankLetter}-RANK GATE',
+                    compact: true,
+                    icon: Icons.play_arrow_rounded,
+                    accentColor: gate.accentColor,
+                    onPressed: () => _enterGate(gate),
                   ),
                 ),
               ],
+            ),
+          );
+        }),
+      ],
+    );
+  }
+
+  Widget _buildCodexArena(SoloTokens solo) {
+    final q = _codexSearchCtrl.text.trim().toLowerCase();
+    final filtered = ProgramEngine.movementLibrary.where((m) {
+      final matchesText = q.isEmpty ||
+          m.name.toLowerCase().contains(q) ||
+          m.muscleLabel.toLowerCase().contains(q);
+      if (!matchesText) return false;
+      return switch (_codexFilter) {
+        'PUSH' => const ['chest', 'upper_chest', 'front_delts', 'side_delts', 'triceps'].contains(m.muscleKey),
+        'PULL' => const ['lats', 'mid_back', 'biceps', 'lower_back'].contains(m.muscleKey),
+        'LEGS' => const ['quads', 'hamstrings', 'glutes', 'calves'].contains(m.muscleKey),
+        'CORE' => const ['upper_abs', 'lower_abs', 'obliques', 'serratus'].contains(m.muscleKey),
+        _ => true,
+      };
+    }).toList();
+
+    final p = widget.repo.profile;
+    final viewerState = {
+      'mode': 'targets',
+      'clothMode': p.avatarAppearance,
+      'sex': p.sex,
+      'exercise': _codexSelected.demoKey,
+      'slowMo': _slowMo,
+      'mode2D': _mode2D,
+      'prMode': false,
+      'showCallouts': false,
+      'morph': p.proportions.toJson(),
+    };
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('[ 20-MOVEMENT BIOMECHANICAL CODEX ]', style: SoloText.label(10.5, color: solo.accent)),
+        Text(_codexSelected.name, style: SoloText.display(22)),
+        const SizedBox(height: 8),
+
+        _build3dStage(
+          solo: solo,
+          viewerState: viewerState,
+          prBadge: _codexSelected.muscleKey.toUpperCase(),
+          cues: _codexSelected.cues,
+        ),
+        const SizedBox(height: 10),
+
+        // Instant Freestyle Set Logger
+        SystemWindowCard(
+          chamfer: 12,
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              _StepBtn(
+                icon: Icons.remove,
+                accent: solo.accent,
+                onTap: () => setState(() => _freestyleReps = (_freestyleReps - 1).clamp(1, 300)),
+              ),
+              const SizedBox(width: 12),
+              Column(
+                children: [
+                  Text('$_freestyleReps', style: SoloText.mono(22, color: Colors.white, height: 1.0)),
+                  Text('REPS/SEC', style: SoloText.label(8.5, color: solo.accent)),
+                ],
+              ),
+              const SizedBox(width: 12),
+              _StepBtn(
+                icon: Icons.add,
+                accent: solo.accent,
+                onTap: () => setState(() => _freestyleReps = (_freestyleReps + 1).clamp(1, 300)),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: TactileSystemButton(
+                  label: 'LOG FREESTYLE',
+                  compact: true,
+                  loading: widget.repo.isBusyAction,
+                  onPressed: widget.repo.isBusyAction
+                      ? null
+                      : () async {
+                          await widget.repo.logFreestyleSet(
+                            move: _codexSelected,
+                            repsDone: _freestyleReps,
+                          );
+                          if (mounted) setState(() => _sessionReps += _freestyleReps);
+                        },
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // Search & Filter Bar
+        TextField(
+          controller: _codexSearchCtrl,
+          onChanged: (_) => setState(() {}),
+          decoration: const InputDecoration(
+            hintText: 'Search 20 biomechanical movements or muscles...',
+            prefixIcon: Icon(Icons.search_rounded, size: 19, color: SoloColors.textMuted),
+          ),
+        ),
+        const SizedBox(height: 8),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: ['ALL', 'PUSH', 'PULL', 'LEGS', 'CORE'].map((f) {
+              final sel = _codexFilter == f;
+              return Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: ChoiceChip(
+                  label: Text(
+                    f,
+                    style: SoloText.label(10.5, color: sel ? SoloColors.voidBg : SoloColors.textMain),
+                  ),
+                  selected: sel,
+                  selectedColor: solo.accent,
+                  backgroundColor: solo.panel,
+                  onSelected: (_) => setState(() => _codexFilter = f),
+                ),
+              );
+            }).toList(),
+          ),
+        ),
+        const SizedBox(height: 10),
+
+        ...filtered.map((item) {
+          final active = _codexSelected.demoKey == item.demoKey;
+          return GestureDetector(
+            onTap: () {
+              if (solo.hapticsEnabled) HapticFeedback.selectionClick();
+              setState(() => _codexSelected = item);
+            },
+            child: Container(
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+              decoration: BoxDecoration(
+                color: active ? solo.accent.withValues(alpha: 0.16) : solo.panel,
+                borderRadius: BorderRadius.circular(13),
+                border: Border.all(color: active ? solo.accent : solo.borderDim),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(item.name, style: SoloText.display(16.5)),
+                        Text(item.muscleLabel, style: SoloText.body(11.5, color: SoloColors.textMuted)),
+                      ],
+                    ),
+                  ),
+                  Icon(
+                    active ? Icons.view_in_ar_rounded : Icons.play_circle_outline_rounded,
+                    color: solo.accent,
+                  ),
+                ],
+              ),
+            ),
+          );
+        }),
+      ],
+    );
+  }
+
+  Widget _build3dStage({
+    required SoloTokens solo,
+    required Map<String, dynamic> viewerState,
+    required String prBadge,
+    required List<String> cues,
+    Color? accentOverride,
+  }) {
+    final borderCol = accentOverride ?? solo.borderBright;
+    return Container(
+      height: 318,
+      decoration: BoxDecoration(
+        color: solo.obsidian,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: borderCol, width: 1.3),
+        boxShadow: [
+          BoxShadow(color: borderCol.withValues(alpha: 0.16), blurRadius: 16),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        children: [
+          AnatomyViewport(
+            controller: _viewer,
+            initialState: viewerState,
+          ),
+          Positioned(
+            top: 10,
+            left: 10,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+              decoration: BoxDecoration(
+                color: solo.obsidian.withValues(alpha: 0.88),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: solo.borderDim),
+              ),
+              child: Text(
+                prBadge,
+                style: SoloText.mono(11, color: accentOverride ?? solo.accent),
+              ),
+            ),
+          ),
+          Positioned(
+            top: 10,
+            right: 10,
+            child: Row(
+              children: [
+                _DemoToggle(
+                  label: '0.5× SLOW',
+                  active: _slowMo,
+                  accent: solo.accent,
+                  onTap: () => setState(() => _slowMo = !_slowMo),
+                ),
+                const SizedBox(width: 6),
+                _DemoToggle(
+                  label: _mode2D ? '2D ON' : '3D / 2D',
+                  active: _mode2D,
+                  accent: solo.accent,
+                  onTap: () => setState(() => _mode2D = !_mode2D),
+                ),
+              ],
+            ),
+          ),
+          Positioned(
+            bottom: 10,
+            left: 10,
+            right: 10,
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 5,
+              children: cues
+                  .map(
+                    (c) => Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: solo.obsidian.withValues(alpha: 0.88),
+                        borderRadius: BorderRadius.circular(7),
+                        border: Border.all(color: solo.borderDim),
+                      ),
+                      child: Text(
+                        '✓ $c',
+                        style: SoloText.body(10.5, color: const Color(0xFFCDEEFF)),
+                      ),
+                    ),
+                  )
+                  .toList(),
             ),
           ),
         ],
@@ -639,10 +1238,132 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
   }
 }
 
-class _DemoToggle extends StatelessWidget {
-  const _DemoToggle({required this.label, required this.active, required this.onTap});
+class _ModeTab extends StatelessWidget {
+  const _ModeTab({required this.label, required this.active, required this.onTap});
   final String label;
   final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final solo = context.solo;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () {
+          if (solo.hapticsEnabled) HapticFeedback.selectionClick();
+          onTap();
+        },
+        child: AnimatedContainer(
+          duration: solo.reducedMotion ? Duration.zero : const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: active ? solo.accent : Colors.transparent,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Text(
+            label,
+            style: SoloText.label(
+              10.5,
+              color: active ? SoloColors.voidBg : SoloColors.textMuted,
+              letterSpacing: 1.0,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TelemetryChip extends StatelessWidget {
+  const _TelemetryChip({required this.icon, required this.label, required this.color});
+  final IconData icon;
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final solo = context.solo;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      decoration: BoxDecoration(
+        color: solo.obsidian,
+        borderRadius: BorderRadius.circular(9),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: color),
+          const SizedBox(width: 4),
+          Text(label, style: SoloText.mono(10.5, color: Colors.white)),
+        ],
+      ),
+    );
+  }
+}
+
+class _RestAdjustBtn extends StatelessWidget {
+  const _RestAdjustBtn({required this.label, this.color});
+  final String label;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = color ?? SoloColors.textMuted;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+      decoration: BoxDecoration(
+        color: context.solo.obsidian,
+        borderRadius: BorderRadius.circular(7),
+        border: Border.all(color: c.withValues(alpha: 0.45)),
+      ),
+      child: Text(label, style: SoloText.mono(9.5, color: c)),
+    );
+  }
+}
+
+class _QuickPresetChip extends StatelessWidget {
+  const _QuickPresetChip({required this.label, required this.onTap, this.accent});
+  final String label;
+  final VoidCallback onTap;
+  final Color? accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final solo = context.solo;
+    final c = accent ?? SoloColors.textMuted;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () {
+          if (solo.hapticsEnabled) HapticFeedback.selectionClick();
+          onTap();
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 7),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: solo.panel,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: c.withValues(alpha: 0.4)),
+          ),
+          child: Text(label, style: SoloText.mono(10.5, color: accent ?? Colors.white)),
+        ),
+      ),
+    );
+  }
+}
+
+class _DemoToggle extends StatelessWidget {
+  const _DemoToggle({
+    required this.label,
+    required this.active,
+    required this.accent,
+    required this.onTap,
+  });
+  final String label;
+  final bool active;
+  final Color accent;
   final VoidCallback onTap;
 
   @override
@@ -652,16 +1373,15 @@ class _DemoToggle extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
-          color: active ? SoloColors.cyan : SoloColors.obsidian.withValues(alpha: 0.85),
+          color: active ? accent : context.solo.obsidian.withValues(alpha: 0.88),
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: SoloColors.borderBright),
+          border: Border.all(color: accent.withValues(alpha: 0.7)),
         ),
         child: Text(
           label,
-          style: TextStyle(
+          style: SoloText.label(
+            10,
             color: active ? SoloColors.voidBg : SoloColors.textMain,
-            fontSize: 10.5,
-            fontWeight: FontWeight.w800,
           ),
         ),
       ),
@@ -670,22 +1390,27 @@ class _DemoToggle extends StatelessWidget {
 }
 
 class _StepBtn extends StatelessWidget {
-  const _StepBtn({required this.icon, required this.onTap});
+  const _StepBtn({required this.icon, required this.accent, required this.onTap});
   final IconData icon;
+  final Color accent;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final solo = context.solo;
     return InkWell(
-      onTap: onTap,
+      onTap: () {
+        if (solo.hapticsEnabled) HapticFeedback.selectionClick();
+        onTap();
+      },
       borderRadius: BorderRadius.circular(11),
       child: Container(
         width: 44,
         height: 44,
         decoration: BoxDecoration(
-          color: SoloColors.cyan.withValues(alpha: 0.14),
+          color: accent.withValues(alpha: 0.16),
           borderRadius: BorderRadius.circular(11),
-          border: Border.all(color: SoloColors.borderBright),
+          border: Border.all(color: accent.withValues(alpha: 0.75)),
         ),
         child: Icon(icon, color: Colors.white),
       ),
@@ -707,24 +1432,25 @@ class _EffortBtn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final solo = context.solo;
     return Expanded(
       child: GestureDetector(
-        onTap: onTap,
-        child: Container(
+        onTap: () {
+          if (solo.hapticsEnabled) HapticFeedback.selectionClick();
+          onTap();
+        },
+        child: AnimatedContainer(
+          duration: solo.reducedMotion ? Duration.zero : const Duration(milliseconds: 140),
           padding: const EdgeInsets.symmetric(vertical: 10),
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: active ? color.withValues(alpha: 0.22) : SoloColors.obsidian,
+            color: active ? color.withValues(alpha: 0.22) : solo.obsidian,
             borderRadius: BorderRadius.circular(10),
             border: Border.all(color: active ? color : Colors.white12),
           ),
           child: Text(
             label,
-            style: TextStyle(
-              color: active ? color : SoloColors.textMuted,
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-            ),
+            style: SoloText.body(12, color: active ? color : SoloColors.textMuted, weight: FontWeight.w700),
           ),
         ),
       ),

@@ -15,7 +15,7 @@ Future<void> main() async {
     const SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
       statusBarIconBrightness: Brightness.light,
-      systemNavigationBarColor: SoloColors.obsidian,
+      systemNavigationBarColor: SoloColors.voidBg,
       systemNavigationBarIconBrightness: Brightness.light,
     ),
   );
@@ -41,11 +41,23 @@ class SoloSystemApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Solo System',
-      debugShowCheckedModeBanner: false,
-      theme: buildSoloTheme(),
-      home: MainShell(repo: repo),
+    return ListenableBuilder(
+      listenable: repo,
+      builder: (context, _) {
+        final theme = buildSoloTheme(
+          preset: repo.themePreset,
+          reducedMotion: repo.profile.reducedMotion,
+          hapticsEnabled: repo.profile.hapticsEnabled,
+        );
+        return MaterialApp(
+          title: 'Solo System',
+          debugShowCheckedModeBanner: false,
+          theme: theme,
+          themeAnimationDuration:
+              repo.profile.reducedMotion ? Duration.zero : const Duration(milliseconds: 280),
+          home: MainShell(repo: repo),
+        );
+      },
     );
   }
 }

@@ -2,6 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import '../../../data/repositories/solo_repository.dart';
 import '../../core/theme.dart';
+import '../../core/widgets/solo_hud.dart';
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({
@@ -18,7 +19,6 @@ class AuthScreen extends StatefulWidget {
 }
 
 class _AuthScreenState extends State<AuthScreen> {
-  // Default to SIGN IN so existing Google/Firebase accounts don't hit "email already in use"!
   bool _isSignUp = false;
   bool _busy = false;
   String? _error;
@@ -105,7 +105,6 @@ class _AuthScreenState extends State<AuthScreen> {
       }
     } on FirebaseAuthException catch (e) {
       if (e.code == 'email-already-in-use') {
-        // Smart recovery: auto-switch to SIGN IN mode and guide user to Google Sign-In or password!
         setState(() {
           _isSignUp = false;
           _errorIsInfo = true;
@@ -160,276 +159,237 @@ class _AuthScreenState extends State<AuthScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Brand Crest
-                Center(
-                  child: Container(
-                    width: 68,
-                    height: 68,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: SoloColors.cyan, width: 1.6),
-                      gradient: LinearGradient(
-                        colors: [
-                          SoloColors.cyan.withValues(alpha: 0.22),
-                          SoloColors.violetDeep.withValues(alpha: 0.28),
-                        ],
-                      ),
-                    ),
-                    alignment: Alignment.center,
-                    child: const Text(
-                      'SL',
-                      style: TextStyle(
-                        color: SoloColors.cyan,
-                        fontSize: 26,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 1.5,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                const Text(
-                  'SOLO SYSTEM',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900, letterSpacing: 2.2),
-                ),
-                const SizedBox(height: 6),
-                const Text(
-                  'Sign in to sync your program, PRs, friends & Monthly/Yearly Challenges.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: SoloColors.textMuted, fontSize: 13),
-                ),
-                const SizedBox(height: 22),
+    final solo = context.solo;
 
-                // Primary 1-Tap Google Sign-In Button
-                ElevatedButton(
-                  onPressed: _busy ? null : _signInGoogle,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: const Color(0xFF0F172A),
-                    padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                    elevation: 4,
-                  ),
-                  child: _busy
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2.4, color: Color(0xFF0F172A)),
-                        )
-                      : Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Container(
-                              width: 24,
-                              height: 24,
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF0F172A),
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              alignment: Alignment.center,
-                              child: const Text(
-                                'G',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w900,
-                                  fontSize: 14,
+    return Scaffold(
+      body: HolographicBackdrop(
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: SystemWindowCard(
+                highlighted: true,
+                chamfer: 18,
+                padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: HexRankCrest(
+                        rankLetter: 'SL',
+                        color: solo.accent,
+                        size: 76,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      '[ SYSTEM AWAKENING ]',
+                      textAlign: TextAlign.center,
+                      style: SoloText.label(11, color: solo.accent, letterSpacing: 2.2),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'SOLO SYSTEM',
+                      textAlign: TextAlign.center,
+                      style: SoloText.display(30, letterSpacing: 3.0),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      'Sync your 3D program, RPG Hunter Status, Skill Trees, PRs & Cloud Rivals.',
+                      textAlign: TextAlign.center,
+                      style: SoloText.body(12.5, color: SoloColors.textMuted),
+                    ),
+                    const SizedBox(height: 20),
+
+                    // Primary 1-Tap Google Sign-In Button
+                    ElevatedButton(
+                      onPressed: _busy ? null : _signInGoogle,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        foregroundColor: const Color(0xFF0F172A),
+                        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+                        elevation: 4,
+                      ),
+                      child: _busy
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2.4, color: Color(0xFF0F172A)),
+                            )
+                          : Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Container(
+                                  width: 24,
+                                  height: 24,
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF0F172A),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: const Text(
+                                    'G',
+                                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 14),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Text(
+                                  'CONTINUE WITH GOOGLE',
+                                  style: SoloText.display(15, color: const Color(0xFF0F172A), letterSpacing: 1.2),
+                                ),
+                              ],
+                            ),
+                    ),
+                    const SizedBox(height: 16),
+
+                    Row(
+                      children: [
+                        const Expanded(child: Divider(color: Colors.white12)),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: Text('OR WITH EMAIL', style: SoloText.label(10, color: SoloColors.textDim)),
+                        ),
+                        const Expanded(child: Divider(color: Colors.white12)),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+
+                    Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: solo.obsidian,
+                        borderRadius: BorderRadius.circular(13),
+                        border: Border.all(color: solo.borderDim),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: GestureDetector(
+                              onTap: () => setState(() {
+                                _isSignUp = false;
+                                _error = null;
+                              }),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(vertical: 9),
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: !_isSignUp ? solo.accent : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(9),
+                                ),
+                                child: Text(
+                                  'SIGN IN',
+                                  style: SoloText.label(11.5, color: !_isSignUp ? SoloColors.voidBg : SoloColors.textMuted),
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 10),
-                            const Text(
-                              'CONTINUE WITH GOOGLE',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: 0.8,
-                                fontSize: 13.5,
-                              ),
-                            ),
-                          ],
-                        ),
-                ),
-                const SizedBox(height: 18),
-
-                // Divider
-                const Row(
-                  children: [
-                    Expanded(child: Divider(color: Colors.white12)),
-                    Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 12),
-                      child: Text(
-                        'OR WITH EMAIL',
-                        style: TextStyle(color: SoloColors.textDim, fontSize: 10.5, fontWeight: FontWeight.w700, letterSpacing: 1.0),
-                      ),
-                    ),
-                    Expanded(child: Divider(color: Colors.white12)),
-                  ],
-                ),
-                const SizedBox(height: 16),
-
-                // Mode Switch (Sign In first, Sign Up second)
-                Container(
-                  padding: const EdgeInsets.all(4),
-                  decoration: BoxDecoration(
-                    color: SoloColors.panel,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: SoloColors.borderDim),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: GestureDetector(
-                          onTap: () => setState(() {
-                            _isSignUp = false;
-                            _error = null;
-                          }),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(vertical: 10),
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: !_isSignUp ? SoloColors.cyan : Colors.transparent,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Text(
-                              'SIGN IN',
-                              style: TextStyle(
-                                color: !_isSignUp ? SoloColors.voidBg : SoloColors.textMuted,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 1.0,
+                          ),
+                          Expanded(
+                            child: GestureDetector(
+                              onTap: () => setState(() {
+                                _isSignUp = true;
+                                _error = null;
+                              }),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(vertical: 9),
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: _isSignUp ? solo.accent : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(9),
+                                ),
+                                child: Text(
+                                  'CREATE ACCOUNT',
+                                  style: SoloText.label(11.5, color: _isSignUp ? SoloColors.voidBg : SoloColors.textMuted),
+                                ),
                               ),
                             ),
                           ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+
+                    if (_isSignUp) ...[
+                      TextField(
+                        controller: _nameCtrl,
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(
+                          labelText: 'Hunter Display Name',
+                          prefixIcon: Icon(Icons.person_outline_rounded, size: 20),
                         ),
                       ),
-                      Expanded(
-                        child: GestureDetector(
-                          onTap: () => setState(() {
-                            _isSignUp = true;
-                            _error = null;
-                          }),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(vertical: 10),
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: _isSignUp ? SoloColors.cyan : Colors.transparent,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Text(
-                              'CREATE ACCOUNT',
-                              style: TextStyle(
-                                color: _isSignUp ? SoloColors.voidBg : SoloColors.textMuted,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0.8,
-                                fontSize: 12.5,
-                              ),
-                            ),
+                      const SizedBox(height: 11),
+                    ],
+                    TextField(
+                      controller: _emailCtrl,
+                      keyboardType: TextInputType.emailAddress,
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(
+                        labelText: 'Email Address',
+                        prefixIcon: Icon(Icons.email_outlined, size: 20),
+                      ),
+                    ),
+                    const SizedBox(height: 11),
+                    TextField(
+                      controller: _passCtrl,
+                      obscureText: true,
+                      textInputAction: TextInputAction.done,
+                      onSubmitted: (_) => _submit(),
+                      decoration: const InputDecoration(
+                        labelText: 'Password (min 6 chars)',
+                        prefixIcon: Icon(Icons.lock_outline_rounded, size: 20),
+                      ),
+                    ),
+
+                    if (!_isSignUp)
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton(
+                          onPressed: _busy ? null : _resetPassword,
+                          child: Text('Forgot password?', style: SoloText.body(12, color: solo.accent)),
+                        ),
+                      ),
+
+                    if (_error != null) ...[
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.all(11),
+                        decoration: BoxDecoration(
+                          color: (_errorIsInfo ? solo.accent : SoloColors.crimson).withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(11),
+                          border: Border.all(color: _errorIsInfo ? solo.accent : SoloColors.crimson),
+                        ),
+                        child: Text(
+                          _error!,
+                          style: SoloText.body(
+                            12,
+                            color: _errorIsInfo ? const Color(0xFFCFFAFE) : const Color(0xFFFECDD3),
+                            weight: FontWeight.w600,
                           ),
                         ),
                       ),
                     ],
-                  ),
-                ),
-                const SizedBox(height: 16),
 
-                if (_isSignUp) ...[
-                  TextField(
-                    controller: _nameCtrl,
-                    textInputAction: TextInputAction.next,
-                    decoration: const InputDecoration(
-                      labelText: 'Athlete Display Name',
-                      prefixIcon: Icon(Icons.person_outline_rounded, size: 20),
+                    const SizedBox(height: 14),
+                    TactileSystemButton(
+                      label: _isSignUp ? 'CREATE ACCOUNT' : 'SIGN IN WITH EMAIL',
+                      loading: _busy,
+                      onPressed: _busy ? null : _submit,
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                TextField(
-                  controller: _emailCtrl,
-                  keyboardType: TextInputType.emailAddress,
-                  textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(
-                    labelText: 'Email Address',
-                    prefixIcon: Icon(Icons.email_outlined, size: 20),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _passCtrl,
-                  obscureText: true,
-                  textInputAction: TextInputAction.done,
-                  onSubmitted: (_) => _submit(),
-                  decoration: const InputDecoration(
-                    labelText: 'Password (min 6 chars)',
-                    prefixIcon: Icon(Icons.lock_outline_rounded, size: 20),
-                  ),
-                ),
 
-                if (!_isSignUp)
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton(
-                      onPressed: _busy ? null : _resetPassword,
-                      child: const Text('Forgot password?', style: TextStyle(color: SoloColors.cyan, fontSize: 12)),
-                    ),
-                  ),
-
-                if (_error != null) ...[
-                  const SizedBox(height: 10),
-                  Container(
-                    padding: const EdgeInsets.all(11),
-                    decoration: BoxDecoration(
-                      color: (_errorIsInfo ? SoloColors.cyan : SoloColors.crimson).withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(11),
-                      border: Border.all(color: _errorIsInfo ? SoloColors.cyan : SoloColors.crimson),
-                    ),
-                    child: Text(
-                      _error!,
-                      style: TextStyle(
-                        color: _errorIsInfo ? const Color(0xFFCFFAFE) : const Color(0xFFFECDD3),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
+                    if (widget.allowSkipOffline) ...[
+                      const SizedBox(height: 10),
+                      TextButton(
+                        onPressed: _busy ? null : () => widget.repo.continueOfflineGuest(),
+                        child: Text(
+                          'Continue Offline (Sign in anytime in Config)',
+                          style: SoloText.body(12, color: SoloColors.textMuted),
+                        ),
                       ),
-                    ),
-                  ),
-                ],
-
-                const SizedBox(height: 16),
-                ElevatedButton(
-                  onPressed: _busy ? null : _submit,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: SoloColors.cyan,
-                    foregroundColor: SoloColors.voidBg,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                    textStyle: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.2),
-                  ),
-                  child: _busy
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2.4, color: SoloColors.voidBg),
-                        )
-                      : Text(_isSignUp ? 'CREATE ACCOUNT' : 'SIGN IN WITH EMAIL'),
+                    ],
+                  ],
                 ),
-
-                if (widget.allowSkipOffline) ...[
-                  const SizedBox(height: 14),
-                  TextButton(
-                    onPressed: _busy ? null : () => widget.repo.continueOfflineGuest(),
-                    child: const Text(
-                      'Continue Offline (You can sign in later in Settings)',
-                      style: TextStyle(color: SoloColors.textMuted, fontSize: 12),
-                    ),
-                  ),
-                ],
-              ],
+              ),
             ),
           ),
         ),
