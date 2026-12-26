@@ -10,7 +10,8 @@
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="true"
-        android:usesCleartextTraffic="false">
+        android:usesCleartextTraffic="false"
+        android:networkSecurityConfig="@xml/network_security_config">
 
         <activity
             android:name=".MainActivity"
@@ -27,6 +28,28 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Custom scheme deep links: solosystem://invite/CODE and solosystem://challenge/CODE -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="solosystem" android:host="invite" />
+                <data android:scheme="solosystem" android:host="challenge" />
+            </intent-filter>
+            <!-- Web invite deep links: https://modali.powerpme.com/solo-system/invite/CODE & /c/CODE -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="modali.powerpme.com"
+                    android:pathPrefix="/solo-system/invite" />
+                <data
+                    android:scheme="https"
+                    android:host="modali.powerpme.com"
+                    android:pathPrefix="/solo-system/c" />
             </intent-filter>
         </activity>
 

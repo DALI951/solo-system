@@ -37,6 +37,18 @@ class FirebaseSyncService {
     return 'SL-$suffix';
   }
 
+  static String deriveDefaultUsername(String displayName, String? email, String uid) {
+    final baseRaw = displayName.trim().isNotEmpty && displayName.trim().toLowerCase() != 'athlete'
+        ? displayName
+        : ((email ?? '').split('@').first);
+    var handle = AthleteProfile.sanitizeUsername(baseRaw);
+    if (handle.length < 3) {
+      final tail = uid.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '').toLowerCase();
+      handle = 'hunter_${tail.length >= 4 ? tail.substring(0, 4) : tail.padRight(4, 'x')}';
+    }
+    return handle;
+  }
+
   static String generateInviteCode() {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     final ms = DateTime.now().microsecondsSinceEpoch;
@@ -130,11 +142,15 @@ class FirebaseSyncService {
     final db = _db;
     if (db == null) return;
     final code = profile.friendCode.isNotEmpty ? profile.friendCode : generateFriendCode(uid);
+    final handle = profile.username.length >= 3
+        ? profile.username
+        : deriveDefaultUsername(profile.displayName, profile.signedInEmail, uid);
 
-    final cleanProfile = profile.copyWith(uid: uid, friendCode: code);
+    final cleanProfile = profile.copyWith(uid: uid, friendCode: code, username: handle);
     final safeState = Map<String, dynamic>.from(fullStateMap)
       ..['uid'] = uid
       ..['friendCode'] = code
+      ..['username'] = handle
       ..['profile'] = cleanProfile.toJson()
       ..['updatedAt'] = FieldValue.serverTimestamp();
 
@@ -144,6 +160,7 @@ class FirebaseSyncService {
     await db.collection(colPublic).doc(uid).set({
       'uid': uid,
       'displayName': profile.displayName.trim().isEmpty ? 'Athlete' : profile.displayName.trim(),
+      'username': handle,
       'friendCode': code,
       'prs': profile.prs,
       'streakDays': streakDays,
@@ -159,7 +176,64 @@ class FirebaseSyncService {
     return doc.data();
   }
 
-  // ---- Friends (Search by Friend Code + Accept/Decline Requests) ----
+  // ---- Friends (Live Search by @username/name/code + Add + Accept/Decline Requests) ----
+  Future<List<AthleteSearchHit>> searchAthletes({
+    required String myUid,
+    required String query,
+  }) async {
+    final db = _db;
+    final clean = query.trim().replaceFirst(RegExp(r'^@+'), '').toLowerCase();
+    if (db == null || clean.length < 2) return [];
+
+    final snap = await db.collection(colPublic).limit(80).get();
+    final hits = <AthleteSearchHit>[];
+    for (final doc in snap.docs) {
+      final d = doc.data();
+      final uid = d['uid'] as String? ?? doc.id;
+      if (uid == myUid) continue;
+      final name = d['displayName'] as String? ?? 'Athlete';
+      final uname = (d['username'] as String? ?? '').toLowerCase();
+      final fcode = (d['friendCode'] as String? ?? '').toUpperCase();
+      final matches = uname.contains(clean) ||
+          name.toLowerCase().contains(clean) ||
+          fcode.toLowerCase().contains(clean);
+      if (!matches) continue;
+      final prs = (d['prs'] as Map<String, dynamic>? ?? {})
+          .map((k, v) => MapEntry(k, (v as num).toInt()));
+      hits.add(AthleteSearchHit(
+        uid: uid,
+        displayName: name,
+        username: uname,
+        friendCode: fcode,
+        streakDays: (d['streakDays'] as num?)?.toInt() ?? 0,
+        prs: prs,
+      ));
+      if (hits.length >= 12) break;
+    }
+    return hits;
+  }
+
+  Future<String> sendFriendRequestByUid({
+    required String myUid,
+    required String myName,
+    required String targetUid,
+  }) async {
+    final db = _db;
+    if (db == null) throw Exception('Sign in to add friends.');
+    if (targetUid == myUid) throw Exception('You cannot add yourself!');
+    final doc = await db.collection(colPublic).doc(targetUid).get();
+    if (!doc.exists) throw Exception('Athlete profile not found.');
+    final target = doc.data()!;
+    final toName = target['displayName'] as String? ?? 'Athlete';
+    return _createFriendRequestDoc(
+      db: db,
+      myUid: myUid,
+      myName: myName,
+      toUid: targetUid,
+      toName: toName,
+    );
+  }
+
   Future<String> sendFriendRequestByCode({
     required String myUid,
     required String myName,
@@ -167,23 +241,53 @@ class FirebaseSyncService {
   }) async {
     final db = _db;
     if (db == null) throw Exception('Sign in to add friends.');
-    final norm = targetCode.trim().toUpperCase();
-    final q = await db.collection(colPublic).where('friendCode', isEqualTo: norm).limit(1).get();
+    final raw = targetCode.trim();
+    final normCode = raw.toUpperCase();
+    final normHandle = AthleteProfile.sanitizeUsername(raw);
+
+    QuerySnapshot<Map<String, dynamic>> q =
+        await db.collection(colPublic).where('friendCode', isEqualTo: normCode).limit(1).get();
+    if (q.docs.isEmpty && normHandle.length >= 3) {
+      q = await db.collection(colPublic).where('username', isEqualTo: normHandle).limit(1).get();
+    }
     if (q.docs.isEmpty) {
-      throw Exception('No athlete found with Friend Code "$norm".');
+      throw Exception('No athlete found matching "$raw".');
     }
     final target = q.docs.first.data();
     final toUid = target['uid'] as String;
     final toName = target['displayName'] as String? ?? 'Athlete';
     if (toUid == myUid) {
-      throw Exception('That is your own Friend Code!');
+      throw Exception('That is your own account!');
     }
+    return _createFriendRequestDoc(
+      db: db,
+      myUid: myUid,
+      myName: myName,
+      toUid: toUid,
+      toName: toName,
+    );
+  }
 
+  Future<String> _createFriendRequestDoc({
+    required FirebaseFirestore db,
+    required String myUid,
+    required String myName,
+    required String toUid,
+    required String toName,
+  }) async {
     final pairId = myUid.compareTo(toUid) < 0 ? '${myUid}_$toUid' : '${toUid}_$myUid';
     final existing = await db.collection(colFriendReqs).doc(pairId).get();
     if (existing.exists) {
       final st = existing.data()?['status'];
       if (st == 'accepted') throw Exception('You are already friends with $toName.');
+      // If the other user already sent us a request, accept it immediately like DayMark!
+      if (st == 'pending' && existing.data()?['toUid'] == myUid) {
+        await existing.reference.update({
+          'status': 'accepted',
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+        return '$toName (Accepted!)';
+      }
       throw Exception('A friend request with $toName is already pending.');
     }
 
@@ -238,11 +342,13 @@ class FirebaseSyncService {
         Map<String, int> prs = {};
         int streak = 0;
         String code = '';
+        String handle = '';
         try {
           final pub = await db.collection(colPublic).doc(otherUid).get();
           if (pub.exists) {
             final pd = pub.data()!;
             code = pd['friendCode'] as String? ?? '';
+            handle = pd['username'] as String? ?? '';
             streak = (pd['streakDays'] as num?)?.toInt() ?? 0;
             prs = (pd['prs'] as Map<String, dynamic>? ?? {})
                 .map((k, v) => MapEntry(k, (v as num).toInt()));
@@ -253,16 +359,25 @@ class FirebaseSyncService {
           uid: otherUid,
           name: otherName,
           status: 'accepted',
+          username: handle,
           friendCode: code,
           prs: prs,
           streakDays: streak,
         ));
       } else if (st == 'pending') {
+        String handle = '';
+        try {
+          final pub = await db.collection(colPublic).doc(otherUid).get();
+          if (pub.exists) {
+            handle = pub.data()?['username'] as String? ?? '';
+          }
+        } catch (_) {}
         out.add(FriendEntry(
           requestId: doc.id,
           uid: otherUid,
           name: otherName,
           status: toUid == myUid ? 'incoming' : 'outgoing',
+          username: handle,
         ));
       }
     }

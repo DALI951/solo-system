@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import '../../domain/models/athlete_profile.dart';
 import '../../domain/models/challenge.dart';
 import '../../domain/models/workout_plan.dart';
@@ -8,6 +9,7 @@ import '../services/ai_coach_service.dart';
 import '../services/app_updater_service.dart';
 import '../services/firebase_sync_service.dart';
 import '../services/program_engine.dart';
+import '../services/solo_links.dart';
 import '../services/storage_service.dart';
 
 class SoloRepository extends ChangeNotifier {
@@ -38,6 +40,12 @@ class SoloRepository extends ChangeNotifier {
   List<FriendChallenge> challenges = [];
   List<FriendEntry> friends = [];
   List<PrAlertItem> prAlerts = [];
+  List<AthleteSearchHit> searchResults = [];
+
+  static const MethodChannel _deepLinkChannel = MethodChannel('com.dali.solosystem/deeplinks');
+  String? _pendingDeepLinkType; // 'friend' | 'challenge'
+  String? _pendingDeepLinkCode;
+  int? requestedTabIndex;
 
   bool isInitialized = false;
   bool choseOfflineGuest = false;
@@ -66,7 +74,111 @@ class SoloRepository extends ChangeNotifier {
 
     isInitialized = true;
     notifyListeners();
+    _initDeepLinks();
     updater.init().then((_) => updater.checkForUpdates(silent: true));
+  }
+
+  void _initDeepLinks() {
+    try {
+      _deepLinkChannel.setMethodCallHandler((call) async {
+        if (call.method == 'onDeepLink' && call.arguments is Map) {
+          final map = Map<String, dynamic>.from(call.arguments as Map);
+          await _handleIncomingDeepLink(
+            type: map['type']?.toString() ?? '',
+            code: map['code']?.toString() ?? '',
+          );
+        }
+      });
+      _deepLinkChannel.invokeMethod<dynamic>('getInitialLink').then((raw) {
+        if (raw is Map) {
+          final map = Map<String, dynamic>.from(raw);
+          _handleIncomingDeepLink(
+            type: map['type']?.toString() ?? '',
+            code: map['code']?.toString() ?? '',
+          );
+        }
+      }).catchError((_) {});
+    } catch (_) {}
+  }
+
+  Future<void> _handleIncomingDeepLink({required String type, required String code}) async {
+    final cleanCode = SoloLinks.extractCode(code);
+    if (cleanCode.isEmpty) return;
+    if (!isSignedIn) {
+      _pendingDeepLinkType = type;
+      _pendingDeepLinkCode = cleanCode;
+      showBanner('INVITE LINK READY', 'Sign in to automatically connect with $cleanCode!', violet: false);
+      return;
+    }
+    requestedTabIndex = 2; // Jump to Rivals/Friends tab
+    notifyListeners();
+    try {
+      if (type == 'challenge') {
+        await joinChallengeByCode(cleanCode);
+      } else {
+        await addFriendByCode(cleanCode);
+      }
+    } catch (e) {
+      showBanner('INVITE NOTICE', e.toString().replaceFirst('Exception: ', ''), violet: true);
+    }
+  }
+
+  Future<void> _processPendingDeepLinkIfAny() async {
+    final t = _pendingDeepLinkType;
+    final c = _pendingDeepLinkCode;
+    if (t == null || c == null || !isSignedIn) return;
+    _pendingDeepLinkType = null;
+    _pendingDeepLinkCode = null;
+    await _handleIncomingDeepLink(type: t, code: c);
+  }
+
+  void consumeRequestedTab() {
+    requestedTabIndex = null;
+  }
+
+  Future<void> shareNativeText({required String title, required String text}) async {
+    try {
+      await _deepLinkChannel.invokeMethod('shareText', {'title': title, 'text': text});
+    } catch (_) {
+      await Clipboard.setData(ClipboardData(text: text));
+      showBanner('INVITE COPIED', 'Share link copied to clipboard!', violet: false);
+    }
+  }
+
+  Future<void> shareMyFriendInvite() async {
+    final code = profile.friendCode;
+    if (code.isEmpty) return;
+    unawaited(SoloLinks.publishFriendCard(
+      code: code,
+      displayName: profile.displayName,
+      username: profile.username,
+    ));
+    await shareNativeText(
+      title: 'Share Solo System Invite',
+      text: SoloLinks.buildFriendShareMessage(friendCode: code, username: profile.username),
+    );
+  }
+
+  Future<void> shareChallengeInvite(FriendChallenge ch) async {
+    if (ch.inviteCode.isEmpty) return;
+    unawaited(SoloLinks.publishChallengeCard(
+      code: ch.inviteCode,
+      title: ch.title,
+      creatorName: profile.displayName,
+      exerciseLabel: ch.exerciseLabel,
+      durationLabel: ch.durationLabel,
+      scoringLabel: ch.scoringLabel,
+      memberCount: ch.participants.length,
+    ));
+    await shareNativeText(
+      title: 'Share Solo System Challenge',
+      text: SoloLinks.buildChallengeShareMessage(
+        title: ch.title,
+        inviteCode: ch.inviteCode,
+        exerciseLabel: ch.exerciseLabel,
+        durationLabel: ch.durationLabel,
+      ),
+    );
   }
 
   Future<void> _bindSignedInUser(String uid, String? email, String? displayName) async {
@@ -78,9 +190,20 @@ class SoloRepository extends ChangeNotifier {
       }
     } catch (_) {}
 
+    final handle = profile.username.length >= 3
+        ? profile.username
+        : FirebaseSyncService.deriveDefaultUsername(
+            (displayName != null && displayName.trim().isNotEmpty && profile.displayName == 'Athlete')
+                ? displayName.trim()
+                : profile.displayName,
+            email ?? profile.signedInEmail,
+            uid,
+          );
+
     profile = profile.copyWith(
       uid: uid,
       friendCode: profile.friendCode.isNotEmpty ? profile.friendCode : code,
+      username: handle,
       signedInEmail: email ?? profile.signedInEmail,
       displayName: (displayName != null && displayName.trim().isNotEmpty && profile.displayName == 'Athlete')
           ? displayName.trim()
@@ -109,7 +232,13 @@ class SoloRepository extends ChangeNotifier {
 
     await refreshFriends();
     await _persist();
+    unawaited(SoloLinks.publishFriendCard(
+      code: profile.friendCode,
+      displayName: profile.displayName,
+      username: profile.username,
+    ));
     notifyListeners();
+    await _processPendingDeepLinkIfAny();
   }
 
   Future<void> signInWithGoogle() async {
@@ -179,14 +308,62 @@ class SoloRepository extends ChangeNotifier {
     } catch (_) {}
   }
 
+  Future<void> updateUsername(String rawHandle) async {
+    final clean = AthleteProfile.sanitizeUsername(rawHandle);
+    if (clean.length < 3) {
+      throw Exception('Username must be at least 3 characters (letters, numbers, underscore).');
+    }
+    profile = profile.copyWith(username: clean);
+    await _persist();
+    unawaited(SoloLinks.publishFriendCard(
+      code: profile.friendCode,
+      displayName: profile.displayName,
+      username: profile.username,
+    ));
+    showBanner('USERNAME UPDATED', 'Friends can now find you as @$clean!', violet: false);
+    notifyListeners();
+  }
+
+  Future<void> searchAthletes(String query) async {
+    final uid = firebase.currentUser?.uid;
+    final clean = query.trim();
+    if (uid == null || clean.length < 2) {
+      if (searchResults.isNotEmpty) {
+        searchResults = [];
+        notifyListeners();
+      }
+      return;
+    }
+    try {
+      searchResults = await firebase.searchAthletes(myUid: uid, query: clean);
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<String> addFriendByUid(String targetUid) async {
+    final uid = firebase.currentUser?.uid;
+    if (uid == null) throw Exception('Sign in first to add friends.');
+    final name = await firebase.sendFriendRequestByUid(
+      myUid: uid,
+      myName: profile.displayName,
+      targetUid: targetUid,
+    );
+    searchResults = [];
+    await refreshFriends();
+    showBanner('FRIEND REQUEST SENT', 'Sent invite to $name!', violet: false);
+    return name;
+  }
+
   Future<String> addFriendByCode(String code) async {
     final uid = firebase.currentUser?.uid;
     if (uid == null) throw Exception('Sign in first (Settings → Account) to add friends.');
+    final extracted = SoloLinks.extractCode(code);
     final name = await firebase.sendFriendRequestByCode(
       myUid: uid,
       myName: profile.displayName,
-      targetCode: code,
+      targetCode: extracted,
     );
+    searchResults = [];
     await refreshFriends();
     showBanner('REQUEST SENT', 'Friend request sent to $name!', violet: false);
     return name;
@@ -487,7 +664,16 @@ class SoloRepository extends ChangeNotifier {
       challenges = [ch, ...challenges];
     }
     await _persist();
-    showBanner('CHALLENGE CREATED', 'Share invite code ${ch.inviteCode} with friends!', violet: false);
+    unawaited(SoloLinks.publishChallengeCard(
+      code: ch.inviteCode,
+      title: ch.title,
+      creatorName: profile.displayName,
+      exerciseLabel: ch.exerciseLabel,
+      durationLabel: ch.durationLabel,
+      scoringLabel: ch.scoringLabel,
+      memberCount: ch.participants.length,
+    ));
+    showBanner('CHALLENGE CREATED', 'Share invite link or code ${ch.inviteCode}!', violet: false);
     notifyListeners();
     return ch;
   }
@@ -495,10 +681,11 @@ class SoloRepository extends ChangeNotifier {
   Future<String> joinChallengeByCode(String code) async {
     final uid = firebase.currentUser?.uid;
     if (uid == null) throw Exception('Sign in first (Settings → Account) to join cloud challenges.');
+    final extracted = SoloLinks.extractCode(code);
     final title = await firebase.joinChallengeByCode(
       myUid: uid,
       profile: profile,
-      inviteCode: code,
+      inviteCode: extracted,
     );
     showBanner('JOINED CHALLENGE', 'You joined "$title"!', violet: false);
     return title;

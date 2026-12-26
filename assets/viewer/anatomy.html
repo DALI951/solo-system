@@ -2,321 +2,106 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <title>Solo System — 3D Muscular Anatomy &amp; Grounded Exercise Engine</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     html, body {
       width: 100%; height: 100%; overflow: hidden;
-      background: transparent;
-      font-family: 'Segoe UI', Roboto, system-ui, sans-serif;
-      touch-action: none;
+      background: radial-gradient(ellipse at 50% 42%, #0c1729 0%, #060912 62%, #03050a 100%);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: #e2e8f0;
       user-select: none;
     }
     #stage {
       position: relative; width: 100%; height: 100%;
-      background: radial-gradient(ellipse 68% 48% at 50% 47%, rgba(0, 229, 255, 0.16) 0%, rgba(12, 26, 58, 0.06) 56%, transparent 86%);
     }
-    #stage.rec {
-      background: radial-gradient(ellipse 68% 48% at 50% 47%, rgba(244, 63, 94, 0.15) 0%, rgba(245, 158, 11, 0.05) 56%, transparent 86%);
+    #glCanvas, #canvas2d {
+      position: absolute; inset: 0; width: 100%; height: 100%; display: block;
+      touch-action: none;
     }
-    canvas { width: 100%; height: 100%; display: block; }
+    #canvas2d { display: none; pointer-events: none; }
     #calloutSvg {
       position: absolute; inset: 0; width: 100%; height: 100%;
-      pointer-events: none; z-index: 5;
+      pointer-events: none; z-index: 6;
     }
-    #calloutTags {
-      position: absolute; inset: 0; pointer-events: none; z-index: 6;
+    #calloutLayer {
+      position: absolute; inset: 0; pointer-events: none; z-index: 7;
     }
-    .ctag {
-      position: absolute;
-      background: rgba(5, 11, 24, 0.86);
-      border: 1px solid rgba(0, 229, 255, 0.34);
-      border-left: 2.5px solid #00e5ff;
-      border-radius: 8px;
-      padding: 4px 8px;
-      pointer-events: auto;
-      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.50);
-      transition: opacity 0.18s ease;
+    .callout-chip {
+      position: absolute; pointer-events: auto; cursor: pointer;
+      background: rgba(7, 11, 20, 0.88);
+      border: 1px solid rgba(0, 229, 255, 0.42);
+      border-radius: 10px;
+      padding: 5px 8px;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+      transition: transform 0.14s ease, opacity 0.2s ease;
+      max-width: 118px;
     }
-    .ctag.right {
-      border-left: 1px solid rgba(0, 229, 255, 0.34);
-      border-right: 2.5px solid #00e5ff;
-      text-align: right;
+    .callout-chip:active { transform: scale(0.95); }
+    .callout-lbl {
+      font-size: 9px; font-weight: 800; letter-spacing: 0.9px;
+      text-transform: uppercase; line-height: 1.15;
     }
-    .ctag .k {
-      font-size: 8.5px; font-weight: 800; letter-spacing: 0.09em;
-      color: #00e5ff; line-height: 1.15; text-transform: uppercase;
+    .callout-sub {
+      font-size: 9.5px; color: #cbd5e1; font-weight: 600;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      margin-top: 1px;
     }
-    .ctag .v {
-      font-size: 10.5px; font-weight: 600; color: #f2f8ff;
-      white-space: nowrap; line-height: 1.25;
+    #mistakeDock {
+      position: absolute; left: 10px; right: 10px; bottom: 44px;
+      display: none; flex-wrap: nowrap; gap: 6px; overflow-x: auto;
+      z-index: 9; padding-bottom: 2px;
+      scrollbar-width: none;
+    }
+    #mistakeDock::-webkit-scrollbar { display: none; }
+    .m-pill {
+      flex: 0 0 auto;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      background: rgba(7, 11, 20, 0.86);
+      color: #cbd5e1;
+      font-size: 10px; font-weight: 700;
+      padding: 5px 9px; border-radius: 999px;
+      cursor: pointer; white-space: nowrap;
+      backdrop-filter: blur(8px);
+    }
+    .m-pill.good.active {
+      background: rgba(16, 185, 129, 0.22);
+      border-color: #10b981;
+      color: #6ee7b7;
+    }
+    .m-pill.bad.active {
+      background: rgba(244, 63, 94, 0.24);
+      border-color: #f43f5e;
+      color: #fda4af;
+    }
+    #loadingBadge {
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      padding: 8px 14px; border-radius: 999px;
+      background: rgba(7, 11, 20, 0.86);
+      border: 1px solid rgba(0, 229, 255, 0.45);
+      color: #00e5ff; font-size: 11px; font-weight: 800; letter-spacing: 1px;
+      z-index: 12; pointer-events: none;
+      display: none;
+    }
+    #attrBadge {
+      position: absolute; right: 8px; bottom: 3px;
+      font-size: 8px; color: rgba(148, 163, 184, 0.48);
+      pointer-events: none; z-index: 5; letter-spacing: 0.3px;
     }
   </style>
 </head>
 <body>
   <div id="stage">
     <canvas id="glCanvas"></canvas>
+    <canvas id="canvas2d"></canvas>
     <svg id="calloutSvg"></svg>
-    <div id="calloutTags"></div>
+    <div id="calloutLayer"></div>
+    <div id="mistakeDock"></div>
+    <div id="loadingBadge">LOADING 3D RIG...</div>
+    <div id="attrBadge">3D Anatomy · MIT Open Source</div>
   </div>
-
-  <script src="human_mesh.js"></script>
-  <script src="anatomy3d.js"></script>
-  <script>
-    (function () {
-      const { engine, render2DSchematic, EXERCISE_CAMERA } = window.SoloAnatomy;
-      const stage = document.getElementById('stage');
-      const canvas = document.getElementById('glCanvas');
-      const svg = document.getElementById('calloutSvg');
-      const tagsEl = document.getElementById('calloutTags');
-
-      const st = {
-        mode: 'targets',
-        clothMode: 'suit', // suit (tactical compression suit + cinema X-Ray muscles) | anatomy (full sculpted statue)
-        exercise: 'idle',
-        slowMo: false,
-        mode2D: false,
-        prMode: false,
-        showCallouts: true,
-        primary: ['chest', 'upper_chest', 'front_delts', 'triceps', 'upper_abs'],
-        secondary: ['side_delts', 'serratus', 'obliques', 'lower_abs'],
-        completed: [],
-        recoveryMap: {
-          upper_chest: 98, chest: 98, front_delts: 94, side_delts: 95, rear_delts: 82,
-          biceps: 92, triceps: 96, forearms: 90, upper_abs: 95, lower_abs: 94,
-          obliques: 93, serratus: 96, traps: 78, mid_back: 76, lats: 72,
-          lower_back: 84, glutes: 46, quads: 40, hamstrings: 44, calves: 66
-        },
-        calloutsFront: [
-          { key: 'upper_chest', lbl: 'UPPER CHEST', sub: '4×16 Push-Ups', color: '#00e5ff', yPct: 0.17 },
-          { key: 'front_delts', lbl: 'FRONT DELTS', sub: '3×10 Pike',     color: '#00e5ff', yPct: 0.27 },
-          { key: 'serratus',    lbl: 'SERRATUS',    sub: 'Active Synergist', color: '#38bdf8', yPct: 0.38 },
-          { key: 'upper_abs',   lbl: 'CORE / ABS',  sub: '3×60s Plank',   color: '#00e5ff', yPct: 0.49 }
-        ],
-        calloutsBack: [
-          { key: 'traps',      lbl: 'TRAPS',      sub: 'Pull Day • 78%', color: '#94a3b8', yPct: 0.17 },
-          { key: 'lats',       lbl: 'LATS',       sub: 'Tomorrow • 72%', color: '#f59e0b', yPct: 0.30 },
-          { key: 'triceps',    lbl: 'TRICEPS',    sub: '3×14 Bench Dips', color: '#00e5ff', yPct: 0.41 },
-          { key: 'glutes',     lbl: 'GLUTES',     sub: 'Resting • 46%',  color: '#f43f5e', yPct: 0.54 },
-          { key: 'calves',     lbl: 'CALVES',     sub: 'Ready • 66%',    color: '#f59e0b', yPct: 0.70 }
-        ],
-        morph: { shoulderScale: 1.0, waistScale: 0.98, limbThickness: 1.0, heightScale: 1.0 },
-        selectedMuscle: null,
-        yaw: 0.18,
-        targetYaw: 0.18,
-        pitch: 0.05,
-        targetPitch: 0.05,
-        distance: 2.74,
-        targetDist: 2.74,
-        targetY: 0.0,
-        goalTargetY: 0.0
-      };
-
-      function notifyFlutter(payload) {
-        if (window.SoloChannel && window.SoloChannel.postMessage) {
-          window.SoloChannel.postMessage(JSON.stringify(payload));
-        }
-      }
-
-      function resize() {
-        const dpr = Math.min(2, window.devicePixelRatio || 1);
-        canvas.width = Math.max(200, Math.round(stage.clientWidth * dpr));
-        canvas.height = Math.max(240, Math.round(stage.clientHeight * dpr));
-      }
-      window.addEventListener('resize', resize);
-      resize();
-
-      // Pointer drag 360° orbit + pixel-accurate tap picking across all 20 muscles
-      let dragging = false, moved = 0, lx = 0, ly = 0;
-      canvas.addEventListener('pointerdown', (e) => {
-        dragging = true; moved = 0; lx = e.clientX; ly = e.clientY;
-        canvas.setPointerCapture(e.pointerId);
-      });
-      canvas.addEventListener('pointermove', (e) => {
-        if (!dragging) return;
-        const dx = e.clientX - lx, dy = e.clientY - ly;
-        moved += Math.abs(dx) + Math.abs(dy);
-        lx = e.clientX; ly = e.clientY;
-        st.yaw += dx * 0.012;
-        st.targetYaw = st.yaw;
-        st.pitch = Math.max(-0.35, Math.min(0.60, st.pitch + dy * 0.007));
-        st.targetPitch = st.pitch;
-      });
-      canvas.addEventListener('pointerup', (e) => {
-        if (!dragging) return;
-        dragging = false;
-        if (moved < 8 && st.exercise === 'idle') {
-          const m = engine.pickMuscle(canvas, e.clientX, e.clientY, buildOpts(0));
-          if (m) {
-            st.selectedMuscle = m;
-            notifyFlutter({ type: 'muscleTap', muscle: m });
-          }
-        }
-      });
-
-      function buildOpts(time) {
-        return {
-          yaw: st.yaw,
-          pitch: st.pitch,
-          distance: st.distance,
-          targetY: st.targetY,
-          mode: st.mode,
-          clothMode: st.clothMode,
-          exercise: st.exercise,
-          prMode: st.prMode,
-          primaryMuscles: st.primary,
-          secondaryMuscles: st.secondary,
-          completedMuscles: st.completed,
-          recoveryMap: st.recoveryMap,
-          selectedMuscle: st.selectedMuscle,
-          morph: st.morph,
-          time,
-          phase
-        };
-      }
-
-      let lastTagSig = '';
-      function drawCallouts(opts) {
-        if (!st.showCallouts || st.exercise !== 'idle') {
-          svg.innerHTML = '';
-          tagsEl.innerHTML = '';
-          lastTagSig = '';
-          return;
-        }
-        const W = stage.clientWidth || 360;
-        const H = stage.clientHeight || 480;
-        svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-
-        const isBack = Math.cos(opts.yaw) < 0;
-        let items;
-        if (st.mode === 'recovery') {
-          items = isBack ? [
-            { key: 'traps',      lbl: 'RECOVERING', sub: `Traps • ${st.recoveryMap.traps || 78}%`,       color: '#f59e0b', yPct: 0.17 },
-            { key: 'lats',       lbl: 'RECOVERING', sub: `Lats • ${st.recoveryMap.lats || 72}%`,         color: '#f59e0b', yPct: 0.30 },
-            { key: 'lower_back', lbl: 'READY',      sub: `Lower Back • ${st.recoveryMap.lower_back || 84}%`, color: '#10b981', yPct: 0.43 },
-            { key: 'glutes',     lbl: 'FATIGUED',   sub: `Glutes • ${st.recoveryMap.glutes || 46}%`,     color: '#f43f5e', yPct: 0.55 },
-            { key: 'hamstrings', lbl: 'FATIGUED',   sub: `Hams • ${st.recoveryMap.hamstrings || 44}%`,   color: '#f43f5e', yPct: 0.68 }
-          ] : [
-            { key: 'chest',       lbl: 'READY',    sub: `Chest • ${st.recoveryMap.chest || 98}%`, color: '#10b981', yPct: 0.22 },
-            { key: 'side_delts',  lbl: 'READY',    sub: `Delts • ${st.recoveryMap.side_delts || 95}%`, color: '#10b981', yPct: 0.14 },
-            { key: 'upper_abs',   lbl: 'READY',    sub: `Abs • ${st.recoveryMap.upper_abs || 95}%`, color: '#10b981', yPct: 0.39 },
-            { key: 'obliques',    lbl: 'READY',    sub: `Obliques • ${st.recoveryMap.obliques || 93}%`, color: '#10b981', yPct: 0.50 },
-            { key: 'quads',       lbl: 'FATIGUED', sub: `Quads • ${st.recoveryMap.quads || 40}%`, color: '#f43f5e', yPct: 0.66 }
-          ];
-        } else {
-          items = isBack ? st.calloutsBack : st.calloutsFront;
-        }
-
-        const sig = `${st.mode}-${isBack ? 'b' : 'f'}-${items.map((x) => x.key + ':' + x.sub).join('|')}`;
-        if (lastTagSig !== sig) {
-          lastTagSig = sig;
-          tagsEl.innerHTML = items.map((it) => `
-            <div class="ctag" data-k="${it.key}" style="top:${Math.round(it.yPct * 100)}%;">
-              <div class="k" style="color:${it.color};">${it.lbl}</div>
-              <div class="v">${it.sub}</div>
-            </div>
-          `).join('');
-          tagsEl.querySelectorAll('.ctag').forEach((el) => {
-            el.addEventListener('click', () => {
-              const m = el.getAttribute('data-k');
-              st.selectedMuscle = m;
-              notifyFlutter({ type: 'muscleTap', muscle: m });
-            });
-          });
-        }
-
-        const proj = engine.projectAnchors(canvas.width / canvas.height, opts, items.map((i) => i.key));
-        let paths = '';
-        for (const it of items) {
-          const p = proj[it.key];
-          const tag = tagsEl.querySelector(`[data-k="${it.key}"]`);
-          if (!p || !tag) continue;
-          const vis = Math.max(0.25, Math.min(1, 0.25 + ((p.facing - 0.05) / 0.35) * 0.75));
-          tag.style.opacity = vis.toFixed(2);
-
-          const ax = p.sx * W;
-          const ay = p.sy * H;
-          const side = p.sx < 0.5 ? 'left' : 'right';
-          tag.classList.toggle('right', side === 'right');
-          tag.style.left = side === 'left' ? '10px' : '';
-          tag.style.right = side === 'right' ? '10px' : '';
-          tag.style.borderLeftColor = side === 'left' ? it.color : 'rgba(0,229,255,0.28)';
-          tag.style.borderRightColor = side === 'right' ? it.color : 'rgba(0,229,255,0.28)';
-
-          const tagY = it.yPct * H + 17;
-          const edgeX = side === 'left' ? 106 : (W - 106);
-          const kneeX = side === 'left' ? Math.min(ax - 12, edgeX + 18) : Math.max(ax + 12, edgeX - 18);
-
-          paths += `
-            <g opacity="${vis.toFixed(2)}">
-              <polyline points="${ax.toFixed(1)},${ay.toFixed(1)} ${kneeX.toFixed(1)},${tagY.toFixed(1)} ${edgeX.toFixed(1)},${tagY.toFixed(1)}"
-                        fill="none" stroke="${it.color}" stroke-width="1.25" stroke-opacity="0.82"/>
-              <circle cx="${ax.toFixed(1)}" cy="${ay.toFixed(1)}" r="5.5" fill="none" stroke="${it.color}" stroke-opacity="0.45" stroke-width="1"/>
-              <circle cx="${ax.toFixed(1)}" cy="${ay.toFixed(1)}" r="2.6" fill="${it.color}"/>
-            </g>`;
-        }
-        svg.innerHTML = paths;
-      }
-
-      let lastExercise = 'idle';
-      window.SoloBridge = {
-        setState(jsonStr) {
-          const patch = typeof jsonStr === 'string' ? JSON.parse(jsonStr) : jsonStr;
-          Object.assign(st, patch);
-          stage.classList.toggle('rec', st.mode === 'recovery');
-          // Auto-frame the ideal coaching angle whenever the active exercise changes!
-          if (patch.exercise && patch.exercise !== lastExercise) {
-            lastExercise = patch.exercise;
-            const cam = EXERCISE_CAMERA[patch.exercise] || EXERCISE_CAMERA.idle;
-            st.targetYaw = cam.yaw;
-            st.targetPitch = cam.pitch;
-            st.targetDist = cam.dist;
-            st.goalTargetY = cam.targetY;
-            if (patch.exercise !== 'idle') {
-              st.yaw = cam.yaw; st.pitch = cam.pitch; st.distance = cam.dist; st.targetY = cam.targetY;
-            }
-          }
-          lastTagSig = '';
-        },
-        snapAngle(side) {
-          st.targetYaw = side === 'back' ? Math.PI - 0.16 : 0.16;
-          st.targetPitch = 0.05;
-        }
-      };
-
-      // Support URL query params for instant browser visual QA (e.g., ?ex=pike_pushup&cloth=anatomy)
-      const q = new URLSearchParams(window.location.search);
-      if (q.get('ex')) window.SoloBridge.setState({ exercise: q.get('ex'), showCallouts: false });
-      if (q.get('cloth')) st.clothMode = q.get('cloth');
-      if (q.get('mode')) { st.mode = q.get('mode'); stage.classList.toggle('rec', st.mode === 'recovery'); }
-      if (q.get('back') === '1') { st.yaw = st.targetYaw = Math.PI - 0.16; }
-
-      let lastTs = 0, phase = 0;
-      function loop(ts) {
-        const dt = Math.min(0.05, (ts - lastTs) / 1000 || 0.016);
-        lastTs = ts;
-        phase += dt * (st.slowMo ? 0.45 : 1.0);
-        if (!dragging) {
-          const ease = Math.min(1, dt * 8);
-          st.yaw += (st.targetYaw - st.yaw) * ease;
-          st.pitch += (st.targetPitch - st.pitch) * ease;
-          st.distance += (st.targetDist - st.distance) * ease;
-          st.targetY += (st.goalTargetY - st.targetY) * ease;
-        }
-
-        const opts = buildOpts(ts * 0.001);
-        if (st.exercise !== 'idle' && st.mode2D) {
-          render2DSchematic(canvas, st.exercise, phase);
-          svg.innerHTML = ''; tagsEl.innerHTML = '';
-        } else {
-          engine.renderToCanvas(canvas, opts);
-          drawCallouts(opts);
-        }
-        requestAnimationFrame(loop);
-      }
-      requestAnimationFrame(loop);
-      notifyFlutter({ type: 'ready' });
-    })();
-  </script>
+  <script type="module" src="./anatomy3d.js"></script>
 </body>
 </html>

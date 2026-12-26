@@ -205,6 +205,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
     final viewerState = {
       'mode': 'targets',
       'clothMode': p.avatarAppearance,
+      'sex': p.sex,
       'exercise': activeDemoKey,
       'slowMo': _slowMo,
       'mode2D': _mode2D,
@@ -300,9 +301,9 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
           ),
           const SizedBox(height: 12),
 
-          // Cinema 3D Skinned Demo Stage (with 0.5x Slow-Mo + 2D Biomechanics toggle)
+          // Cinema 3D Skinned Demo Stage (with 0.5x Slow-Mo + 2D Biomechanics + Correct/Mistake Form)
           Container(
-            height: 300,
+            height: 336,
             decoration: BoxDecoration(
               color: SoloColors.obsidian,
               borderRadius: BorderRadius.circular(20),

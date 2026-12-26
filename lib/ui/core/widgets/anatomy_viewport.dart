@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import '../../../data/services/viewer_asset_server.dart';
 import '../theme.dart';
 
 class AnatomyViewportController {
@@ -88,10 +89,14 @@ class _AnatomyViewportState extends State<AnatomyViewport> {
               }
             } catch (_) {}
           },
-        )
-        ..loadFlutterAsset('assets/viewer/anatomy.html');
+        );
       _webController = ctrl;
       widget.controller._attach(ctrl);
+      ViewerAssetServer.ensureStarted().then((url) {
+        if (mounted) {
+          ctrl.loadRequest(Uri.parse(url));
+        }
+      });
     }
   }
 

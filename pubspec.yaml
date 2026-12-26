@@ -29,4 +29,9 @@ flutter:
   assets:
     - assets/viewer/anatomy.html
     - assets/viewer/anatomy3d.js
-    - assets/viewer/human_mesh.js
+    - assets/viewer/lib/
+    - assets/viewer/ttf/
+    - assets/viewer/ttf/rigs/
+    - assets/viewer/ttf/skins/
+    - assets/viewer/ttf/clips/
+    - assets/viewer/ttf/equipment/

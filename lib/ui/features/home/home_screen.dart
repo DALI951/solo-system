@@ -131,7 +131,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final p = widget.repo.profile;
     return {
       'mode': _layerMode,
-      'clothMode': p.avatarAppearance, // suit | anatomy
+      'clothMode': p.avatarAppearance, // anatomy | suit (X-Ray)
+      'sex': p.sex,
       'exercise': 'idle',
       'showCallouts': true,
       'prMode': widget.repo.prTrial.isTrialReady,

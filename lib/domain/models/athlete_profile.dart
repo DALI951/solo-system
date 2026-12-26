@@ -43,6 +43,7 @@ class AthleteProfile {
   const AthleteProfile({
     this.uid,
     this.friendCode = '',
+    this.username = '',
     this.displayName = 'Athlete',
     this.signedInEmail,
     this.heightCm = 178,
@@ -61,13 +62,14 @@ class AthleteProfile {
     this.prs = const {'pushup': 20, 'pullup': 5, 'squat': 40, 'plank': 60},
     this.baselineMaxes = const {'pushup': 20, 'pullup': 5, 'squat': 40, 'plank': 60},
     this.proportions = const BodyProportions(),
-    this.avatarAppearance = 'suit', // suit (Tactical Compression Suit + X-Ray Muscles) | anatomy (Full Cinema Anatomy)
+    this.avatarAppearance = 'anatomy', // anatomy (Full Open-Source 3D Muscles) | suit (Dark X-Ray)
     this.geminiApiKey = '',
     this.onboardingComplete = false,
   });
 
   final String? uid;
   final String friendCode;
+  final String username;
   final String displayName;
   final String? signedInEmail;
   final int heightCm;
@@ -96,14 +98,21 @@ class AthleteProfile {
   }
 
   static String _normalizeAppearance(String? raw) {
-    if (raw == 'anatomy' || raw == 'shirtless') return 'anatomy';
-    return 'suit';
+    if (raw == 'suit' || raw == 'clothed') return 'suit';
+    return 'anatomy';
+  }
+
+  static String sanitizeUsername(String raw) {
+    final cleaned = raw.trim().toLowerCase().replaceAll(RegExp(r'^@+'), '').replaceAll(RegExp(r'[^a-z0-9_]'), '_').replaceAll(RegExp(r'_+'), '_').replaceAll(RegExp(r'^_|_$'), '');
+    if (cleaned.length > 24) return cleaned.substring(0, 24);
+    return cleaned;
   }
 
   AthleteProfile copyWith({
     String? uid,
     bool clearUid = false,
     String? friendCode,
+    String? username,
     String? displayName,
     String? signedInEmail,
     bool clearEmail = false,
@@ -130,6 +139,7 @@ class AthleteProfile {
       AthleteProfile(
         uid: clearUid ? null : (uid ?? this.uid),
         friendCode: friendCode ?? this.friendCode,
+        username: username != null ? sanitizeUsername(username) : this.username,
         displayName: displayName ?? this.displayName,
         signedInEmail: clearEmail ? null : (signedInEmail ?? this.signedInEmail),
         heightCm: heightCm ?? this.heightCm,
@@ -156,6 +166,7 @@ class AthleteProfile {
   Map<String, dynamic> toJson() => {
         'uid': uid,
         'friendCode': friendCode,
+        'username': username,
         'displayName': displayName,
         'signedInEmail': signedInEmail,
         'heightCm': heightCm,
@@ -182,6 +193,7 @@ class AthleteProfile {
   factory AthleteProfile.fromJson(Map<String, dynamic> j) => AthleteProfile(
         uid: j['uid'] as String?,
         friendCode: j['friendCode'] as String? ?? '',
+        username: sanitizeUsername(j['username'] as String? ?? ''),
         displayName: j['displayName'] as String? ?? 'Athlete',
         signedInEmail: j['signedInEmail'] as String?,
         heightCm: (j['heightCm'] as num?)?.toInt() ?? 178,

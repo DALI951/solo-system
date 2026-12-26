@@ -1246,6 +1246,20 @@ service cloud.firestore {
         code.matches('^[A-Za-z0-9_-]{4,16}$');
     }
 
+    function soloIsValidOptionalUsername(mapData, field) {
+      return !(field in mapData) ||
+        mapData[field] == null ||
+        mapData[field] == '' ||
+        (mapData[field] is string &&
+          mapData[field].size() >= 3 &&
+          mapData[field].size() <= 24 &&
+          mapData[field].matches('^[a-z0-9_]{3,24}$'));
+    }
+
+    function soloRecOk(v) {
+      return v is int && v >= 0 && v <= 100;
+    }
+
     function soloIsValidList(listVal, maxSize) {
       return listVal is list && listVal.size() <= maxSize;
     }
@@ -1310,24 +1324,32 @@ service cloud.firestore {
     function soloIsValidRecoveryMap(rec) {
       return rec is map &&
         rec.keys().hasOnly([
-          'chest', 'front_delts', 'triceps', 'biceps', 'forearms', 'abs',
-          'obliques', 'traps', 'lats', 'lower_back', 'glutes', 'quads',
-          'hamstrings', 'calves'
+          'upper_chest', 'chest', 'front_delts', 'side_delts', 'rear_delts',
+          'biceps', 'triceps', 'forearms', 'upper_abs', 'lower_abs', 'abs',
+          'obliques', 'serratus', 'traps', 'mid_back', 'lats', 'lower_back',
+          'glutes', 'quads', 'hamstrings', 'calves'
         ]) &&
-        (!('chest' in rec) || (rec.chest is int && rec.chest >= 0 && rec.chest <= 100)) &&
-        (!('front_delts' in rec) || (rec.front_delts is int && rec.front_delts >= 0 && rec.front_delts <= 100)) &&
-        (!('triceps' in rec) || (rec.triceps is int && rec.triceps >= 0 && rec.triceps <= 100)) &&
-        (!('biceps' in rec) || (rec.biceps is int && rec.biceps >= 0 && rec.biceps <= 100)) &&
-        (!('forearms' in rec) || (rec.forearms is int && rec.forearms >= 0 && rec.forearms <= 100)) &&
-        (!('abs' in rec) || (rec.abs is int && rec.abs >= 0 && rec.abs <= 100)) &&
-        (!('obliques' in rec) || (rec.obliques is int && rec.obliques >= 0 && rec.obliques <= 100)) &&
-        (!('traps' in rec) || (rec.traps is int && rec.traps >= 0 && rec.traps <= 100)) &&
-        (!('lats' in rec) || (rec.lats is int && rec.lats >= 0 && rec.lats <= 100)) &&
-        (!('lower_back' in rec) || (rec.lower_back is int && rec.lower_back >= 0 && rec.lower_back <= 100)) &&
-        (!('glutes' in rec) || (rec.glutes is int && rec.glutes >= 0 && rec.glutes <= 100)) &&
-        (!('quads' in rec) || (rec.quads is int && rec.quads >= 0 && rec.quads <= 100)) &&
-        (!('hamstrings' in rec) || (rec.hamstrings is int && rec.hamstrings >= 0 && rec.hamstrings <= 100)) &&
-        (!('calves' in rec) || (rec.calves is int && rec.calves >= 0 && rec.calves <= 100));
+        soloRecOk(rec.get('upper_chest', 0)) &&
+        soloRecOk(rec.get('chest', 0)) &&
+        soloRecOk(rec.get('front_delts', 0)) &&
+        soloRecOk(rec.get('side_delts', 0)) &&
+        soloRecOk(rec.get('rear_delts', 0)) &&
+        soloRecOk(rec.get('biceps', 0)) &&
+        soloRecOk(rec.get('triceps', 0)) &&
+        soloRecOk(rec.get('forearms', 0)) &&
+        soloRecOk(rec.get('upper_abs', 0)) &&
+        soloRecOk(rec.get('lower_abs', 0)) &&
+        soloRecOk(rec.get('abs', 0)) &&
+        soloRecOk(rec.get('obliques', 0)) &&
+        soloRecOk(rec.get('serratus', 0)) &&
+        soloRecOk(rec.get('traps', 0)) &&
+        soloRecOk(rec.get('mid_back', 0)) &&
+        soloRecOk(rec.get('lats', 0)) &&
+        soloRecOk(rec.get('lower_back', 0)) &&
+        soloRecOk(rec.get('glutes', 0)) &&
+        soloRecOk(rec.get('quads', 0)) &&
+        soloRecOk(rec.get('hamstrings', 0)) &&
+        soloRecOk(rec.get('calves', 0));
     }
 
     function soloIsValidDailyQuestMap(q) {
@@ -1357,6 +1379,7 @@ service cloud.firestore {
     function soloIsValidAthleteProfileFields(m, uid) {
       return (!('uid' in m) || m.uid == null || (m.uid is string && m.uid.size() <= 128 && (m.uid == '' || m.uid == uid))) &&
         soloIsOptionalNullableString(m, 'friendCode', 0, 16) &&
+        soloIsValidOptionalUsername(m, 'username') &&
         soloIsOptionalString(m, 'displayName', 1, 50) &&
         soloIsOptionalNullableEmail(m, 'signedInEmail') &&
         soloIsOptionalNullableEmail(m, 'email') &&
@@ -1377,7 +1400,7 @@ service cloud.firestore {
         (!('baselineMaxes' in m) || soloIsValidPrsMap(m.baselineMaxes)) &&
         (!('proportions' in m) || soloIsValidProportionsMap(m.proportions)) &&
         (!('scanPhotos' in m) || soloIsValidScanPhotosMap(m.scanPhotos)) &&
-        (!('avatarAppearance' in m) || (m.avatarAppearance is string && m.avatarAppearance in ['clothed', 'shirtless', 'photo'])) &&
+        (!('avatarAppearance' in m) || (m.avatarAppearance is string && m.avatarAppearance in ['suit', 'anatomy', 'clothed', 'shirtless', 'photo'])) &&
         (!('scanWithShirt' in m) || m.scanWithShirt is bool) &&
         soloIsOptionalString(m, 'geminiApiKey', 0, 256) &&
         soloIsOptionalString(m, 'tripoApiKey', 0, 256) &&
@@ -1387,8 +1410,8 @@ service cloud.firestore {
     function soloIsValidAthleteProfileMap(p, uid) {
       return p is map &&
         p.keys().hasOnly([
-          'uid', 'friendCode', 'displayName', 'signedInEmail', 'email',
-          'heightCm', 'weightKg', 'age', 'sex', 'experienceLevel',
+          'uid', 'friendCode', 'username', 'displayName', 'signedInEmail',
+          'email', 'heightCm', 'weightKg', 'age', 'sex', 'experienceLevel',
           'daysPerWeek', 'sessionMinutes', 'sleepQuality', 'activityLevel',
           'primaryGoal', 'optionalFocus', 'gear', 'injuries', 'prs',
           'baselineMaxes', 'proportions', 'scanPhotos', 'avatarAppearance',
@@ -1404,15 +1427,15 @@ service cloud.firestore {
     function soloIsValidUser(data, uid) {
       return data.keys().size() > 0 &&
         data.keys().hasOnly([
-          'uid', 'friendCode', 'schemaVersion', 'exportedAt', 'createdAt',
-          'updatedAt', 'profile', 'currentQuest', 'recoveryMap', 'prTrial',
-          'streakDays', 'totalWorkoutsCompleted', 'challenges', 'prAlerts',
-          'backupData', 'displayName', 'signedInEmail', 'email', 'heightCm',
-          'weightKg', 'age', 'sex', 'experienceLevel', 'daysPerWeek',
-          'sessionMinutes', 'sleepQuality', 'activityLevel', 'primaryGoal',
-          'optionalFocus', 'gear', 'injuries', 'prs', 'baselineMaxes',
-          'proportions', 'scanPhotos', 'avatarAppearance', 'scanWithShirt',
-          'geminiApiKey', 'tripoApiKey', 'onboardingComplete'
+          'uid', 'friendCode', 'username', 'schemaVersion', 'exportedAt',
+          'createdAt', 'updatedAt', 'profile', 'currentQuest', 'recoveryMap',
+          'prTrial', 'streakDays', 'totalWorkoutsCompleted', 'challenges',
+          'prAlerts', 'backupData', 'displayName', 'signedInEmail', 'email',
+          'heightCm', 'weightKg', 'age', 'sex', 'experienceLevel',
+          'daysPerWeek', 'sessionMinutes', 'sleepQuality', 'activityLevel',
+          'primaryGoal', 'optionalFocus', 'gear', 'injuries', 'prs',
+          'baselineMaxes', 'proportions', 'scanPhotos', 'avatarAppearance',
+          'scanWithShirt', 'geminiApiKey', 'tripoApiKey', 'onboardingComplete'
         ]) &&
         (!('schemaVersion' in data) || (data.schemaVersion is int && data.schemaVersion >= 1 && data.schemaVersion <= 100)) &&
         (!('exportedAt' in data) || soloIsValidTimestampOrIso(data.exportedAt)) &&
@@ -1434,7 +1457,7 @@ service cloud.firestore {
 
     function soloIsValidPublicProfile(data, uid) {
       return data.keys().hasOnly([
-          'uid', 'displayName', 'friendCode', 'prs', 'streakDays', 'friendUids', 'updatedAt'
+          'uid', 'displayName', 'username', 'friendCode', 'prs', 'streakDays', 'friendUids', 'updatedAt'
         ]) &&
         data.keys().hasAll([
           'uid', 'displayName', 'friendCode', 'prs', 'streakDays', 'updatedAt'
@@ -1442,6 +1465,7 @@ service cloud.firestore {
         soloIsNonEmptyString(data.uid, 1, 128) &&
         data.uid == uid &&
         soloIsNonEmptyString(data.displayName, 1, 50) &&
+        soloIsValidOptionalUsername(data, 'username') &&
         soloIsValidCode(data.friendCode) &&
         soloIsValidPrsMap(data.prs) &&
         data.streakDays is int &&
@@ -1455,7 +1479,8 @@ service cloud.firestore {
 
     function soloIsValidFriendRequest(data) {
       return data.keys().hasOnly([
-          'fromUid', 'fromName', 'toUid', 'toName', 'status', 'createdAt', 'updatedAt'
+          'fromUid', 'fromName', 'fromUsername', 'toUid', 'toName', 'toUsername',
+          'status', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasAll([
           'fromUid', 'fromName', 'toUid', 'toName', 'status', 'createdAt', 'updatedAt'
@@ -1464,7 +1489,9 @@ service cloud.firestore {
         soloIsNonEmptyString(data.toUid, 1, 128) &&
         data.fromUid != data.toUid &&
         soloIsNonEmptyString(data.fromName, 1, 50) &&
+        soloIsValidOptionalUsername(data, 'fromUsername') &&
         soloIsNonEmptyString(data.toName, 1, 50) &&
+        soloIsValidOptionalUsername(data, 'toUsername') &&
         data.status in ['pending', 'accepted', 'declined'] &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -1616,8 +1643,8 @@ service cloud.firestore {
         soloIsValidFriendRequest(request.resource.data) &&
         resource.data.status == 'pending' &&
         request.resource.data.status in ['accepted', 'declined'] &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt', 'toName']) &&
-        areImmutableFieldsUnchanged(['fromUid', 'fromName', 'toUid', 'createdAt']) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt', 'toName', 'toUsername']) &&
+        areImmutableFieldsUnchanged(['fromUid', 'fromName', 'fromUsername', 'toUid', 'createdAt']) &&
         soloIsRecentTimestamp(request.resource.data.updatedAt);
       allow delete: if isAuthenticated() &&
         (request.auth.uid == resource.data.fromUid ||

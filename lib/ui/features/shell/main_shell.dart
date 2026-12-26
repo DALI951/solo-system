@@ -43,6 +43,16 @@ class _MainShellState extends State<MainShell> {
           return OnboardingScreen(repo: widget.repo);
         }
 
+        if (widget.repo.requestedTabIndex != null) {
+          final targetTab = widget.repo.requestedTabIndex!;
+          widget.repo.consumeRequestedTab();
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && _tabIndex != targetTab) {
+              setState(() => _tabIndex = targetTab);
+            }
+          });
+        }
+
         final updater = widget.repo.updater;
         final showUpdatePill = updater.status == UpdateStatus.available ||
             updater.status == UpdateStatus.downloading ||

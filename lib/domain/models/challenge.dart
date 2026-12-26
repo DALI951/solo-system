@@ -153,6 +153,7 @@ class FriendEntry {
     required this.uid,
     required this.name,
     required this.status, // accepted | incoming | outgoing
+    this.username = '',
     this.friendCode = '',
     this.prs = const {},
     this.streakDays = 0,
@@ -162,9 +163,28 @@ class FriendEntry {
   final String uid;
   final String name;
   final String status;
+  final String username;
   final String friendCode;
   final Map<String, int> prs;
   final int streakDays;
+}
+
+class AthleteSearchHit {
+  const AthleteSearchHit({
+    required this.uid,
+    required this.displayName,
+    required this.username,
+    required this.friendCode,
+    required this.streakDays,
+    required this.prs,
+  });
+
+  final String uid;
+  final String displayName;
+  final String username;
+  final String friendCode;
+  final int streakDays;
+  final Map<String, int> prs;
 }
 
 class PrAlertItem {

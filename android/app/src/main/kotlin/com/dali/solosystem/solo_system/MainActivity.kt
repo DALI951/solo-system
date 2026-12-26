@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -19,11 +20,100 @@ import java.io.File
 class MainActivity : FlutterActivity() {
     private val methodChannelName = "com.dali.solosystem/updater"
     private val eventChannelName = "com.dali.solosystem/updater_events"
+    private val deepLinkChannelName = "com.dali.solosystem/deeplinks"
     private val mainHandler = Handler(Looper.getMainLooper())
     private var eventSink: EventChannel.EventSink? = null
+    private var deepLinkChannel: MethodChannel? = null
+    private var pendingDeepLink: Map<String, String>? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        captureDeepLinkIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        captureDeepLinkIntent(intent)
+    }
+
+    private fun captureDeepLinkIntent(intent: Intent?) {
+        val data = intent?.data ?: return
+        val segments = data.pathSegments.filter { it.isNotBlank() }
+
+        // Challenge invite deep link: solosystem://challenge/CODE or https://modali.powerpme.com/solo-system/c/CODE
+        val challengeCode = when {
+            data.scheme == "solosystem" && data.host == "challenge" -> segments.firstOrNull()
+            data.host == "modali.powerpme.com" -> {
+                val cIdx = segments.indexOf("c")
+                if (cIdx >= 0 && cIdx + 1 < segments.size) segments[cIdx + 1] else null
+            }
+            else -> null
+        }
+        if (!challengeCode.isNullOrBlank()) {
+            deliverDeepLink(mapOf("type" to "challenge", "code" to challengeCode.trim()))
+            return
+        }
+
+        // Friend invite deep link: solosystem://invite/CODE or https://modali.powerpme.com/solo-system/invite/CODE
+        val friendCode = when {
+            data.scheme == "solosystem" && data.host == "invite" -> segments.firstOrNull()
+            data.host == "modali.powerpme.com" -> {
+                val invIdx = segments.indexOf("invite")
+                if (invIdx >= 0 && invIdx + 1 < segments.size) segments[invIdx + 1] else null
+            }
+            else -> null
+        }
+        if (!friendCode.isNullOrBlank()) {
+            deliverDeepLink(mapOf("type" to "friend", "code" to friendCode.trim()))
+        }
+    }
+
+    private fun deliverDeepLink(payload: Map<String, String>) {
+        val ch = deepLinkChannel
+        if (ch != null) {
+            mainHandler.post { ch.invokeMethod("onDeepLink", payload) }
+        } else {
+            pendingDeepLink = payload
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+
+        // Deep Links & Native Share Sheet Channel (DayMark parity)
+        val dlChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, deepLinkChannelName)
+        deepLinkChannel = dlChannel
+        dlChannel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "getInitialLink" -> {
+                    val out = pendingDeepLink
+                    pendingDeepLink = null
+                    result.success(out)
+                }
+
+                "shareText" -> {
+                    val text = call.argument<String>("text") ?: ""
+                    val title = call.argument<String>("title") ?: "Share Solo System"
+                    if (text.isBlank()) {
+                        result.success(false)
+                        return@setMethodCallHandler
+                    }
+                    try {
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, text)
+                        }
+                        startActivity(Intent.createChooser(shareIntent, title))
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.error("SHARE_ERROR", e.message, null)
+                    }
+                }
+
+                else -> result.notImplemented()
+            }
+        }
 
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, eventChannelName).setStreamHandler(
             object : EventChannel.StreamHandler {
@@ -32,7 +122,6 @@ class MainActivity : FlutterActivity() {
                     UpdateDownloadService.stateListener = { map ->
                         mainHandler.post { eventSink?.success(map) }
                     }
-                    // Immediately push latest state in case service kept running while backgrounded
                     mainHandler.post { eventSink?.success(UpdateDownloadService.snapshot()) }
                 }
 
@@ -54,7 +143,7 @@ class MainActivity : FlutterActivity() {
                             return@setMethodCallHandler
                         }
                         if (UpdateDownloadService.isRunning.get()) {
-                            result.success(false) // Already locked & running
+                            result.success(false)
                             return@setMethodCallHandler
                         }
                         val svcIntent = Intent(this, UpdateDownloadService::class.java).apply {
