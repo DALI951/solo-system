@@ -10,7 +10,8 @@ $duration = 'MONTHLY';
 $scoring = 'Total Volume';
 $members = 1;
 
-$storePath = __DIR__ . '/../data/invites.json';
+$primaryStore = __DIR__ . '/../data/invites.json';
+$storePath = is_file($primaryStore) ? $primaryStore : (sys_get_temp_dir() . '/solosystem_invites.json');
 if ($code !== '' && is_file($storePath)) {
     $dec = json_decode((string)@file_get_contents($storePath), true);
     $c = is_array($dec['challenges'][$code] ?? null) ? $dec['challenges'][$code] : null;

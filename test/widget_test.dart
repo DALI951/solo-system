@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:solo_system/data/services/program_engine.dart';
+import 'package:solo_system/data/services/solo_links.dart';
 import 'package:solo_system/domain/models/athlete_profile.dart';
 import 'package:solo_system/domain/models/workout_plan.dart';
 
@@ -69,6 +70,21 @@ void main() {
         lastPrDateIso: DateTime.now().subtract(const Duration(days: 31)).toIso8601String(),
       );
       expect(monthly.isTrialReady, isTrue);
+    });
+
+    test('SoloLinks extracts friend/challenge codes from raw codes, https URLs & custom scheme links', () {
+      expect(SoloLinks.extractCode('SL-A7K9M2'), 'SL-A7K9M2');
+      expect(SoloLinks.extractCode('https://modali.powerpme.com/solo-system/invite/SL-A7K9M2'), 'SL-A7K9M2');
+      expect(SoloLinks.extractCode('solosystem://invite/SL-A7K9M2'), 'SL-A7K9M2');
+      expect(SoloLinks.extractCode('https://modali.powerpme.com/solo-system/c/CH-8F4Q2P'), 'CH-8F4Q2P');
+      expect(SoloLinks.extractCode('solosystem://challenge/CH-8F4Q2P'), 'CH-8F4Q2P');
+      expect(SoloLinks.friendInviteUrl('sl-a7k9m2'), 'https://modali.powerpme.com/solo-system/invite/SL-A7K9M2');
+      expect(SoloLinks.challengeInviteUrl('ch-8f4q2p'), 'https://modali.powerpme.com/solo-system/c/CH-8F4Q2P');
+    });
+
+    test('AthleteProfile.sanitizeUsername normalizes handles cleanly', () {
+      expect(AthleteProfile.sanitizeUsername('@Shadow Monarch!'), 'shadow_monarch');
+      expect(AthleteProfile.sanitizeUsername('  Dali_951  '), 'dali_951');
     });
   });
 }

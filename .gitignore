@@ -51,4 +51,6 @@ app.*.map.json
 android/key.properties
 *.jks
 *.keystore
+.deploy.env
+server/solo-system/data/
 

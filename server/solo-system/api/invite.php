@@ -20,9 +20,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'OPTIONS') {
 
 $dataDir = __DIR__ . '/../data';
 if (!is_dir($dataDir)) {
-    @mkdir($dataDir, 0755, true);
+    @mkdir($dataDir, 0777, true);
 }
-$storePath = $dataDir . '/invites.json';
+$storePath = is_writable($dataDir)
+    ? ($dataDir . '/invites.json')
+    : (sys_get_temp_dir() . '/solosystem_invites.json');
 
 function loadStore(string $path): array
 {
