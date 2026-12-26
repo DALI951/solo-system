@@ -1,0 +1,13 @@
+Options -Indexes
+RewriteEngine On
+RewriteBase /solo-system/
+
+# Block direct HTTP access to internal data store
+RewriteRule ^(\.env|data/) - [F,L]
+
+# Direct APK download shortcut -> download.php
+RewriteRule ^download/?$ download.php [QSA,L]
+
+# Friend & Challenge invite deep-link landing pages (DayMark parity)
+RewriteRule ^invite/([A-Za-z0-9_-]+)/?$ invite/index.php?code=$1 [QSA,L]
+RewriteRule ^c/([A-Za-z0-9_-]+)/?$ challenge/index.php?code=$1 [QSA,L]
