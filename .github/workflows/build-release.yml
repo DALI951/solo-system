@@ -102,13 +102,15 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.ver.outputs.tag_name }}
-          name: Solo System ${{ steps.ver.outputs.tag_name }}
+          name: Solo System ${{ steps.ver.outputs.tag_name }} — Monarch HUD Edition
           body: |
-            ## Solo System ${{ steps.ver.outputs.tag_name }} (Android APK)
-            - **Open-Source Sculpted 3D Muscular Anatomy & Grounded IK Exercises**: Replaced the synthetic procedural mesh with high-definition MIT-licensed sculpted male & female anatomical rigs, crisp muscle striations, 20 individually selectable muscles, and 20 grounded two-bone IK exercise clips (hands, feet, elbows, pull-up bars, benches & mats firmly planted on the floor with zero mid-air floating) plus interactive **Correct Form vs Common Mistakes** morphs
-            - **Dedicated Website & Direct Download Portal**: Live at `https://modali.powerpme.com/solo-system/` with direct APK streaming (`/solo-system/download`), Friend Invite pages (`/solo-system/invite/<CODE>`), and Challenge Invite pages (`/solo-system/c/<CODE>`)
-            - **DayMark-Style Friend Invites, `@username` Search & Deep Links**: Share native invite links, search & add friends live by `@username`, Friend Code, or pasted invite URL, customize your `@username`, and tap web invite links to jump directly into Solo System
-            - **Permanent Release Signing & Verified CI**: Strictly signed with Solo System's permanent release keystore (verified in CI against debug-key fallback) for seamless in-place updates
+            ## Solo System ${{ steps.ver.outputs.tag_name }} — Ultimate Monarch HUD Edition (Android APK)
+            - **Complete Monarch HUD Design Overhaul**: Bundled offline tactical typography (`Rajdhani`, `Chakra Petch`, `JetBrains Mono` with tabular figures), chamfered holographic `SystemWindowCard` frames with corner reticles, atmospheric dot-matrix & scanline backdrop, floating translucent 5-tab `FloatingSystemDock`, spring-press `TactileSystemButton` controls, and 4 live-switchable HUD visual themes (**System Cyan**, **Shadow Monarch**, **Red Gate**, **National Gold**) plus **Stable HUD (Reduced Motion)** & Haptics toggles
+            - **Real-Data RPG Hunter Status Window**: Animated `HexRankCrest` (`E-Rank` → `Shadow Monarch`), earned Level & XP progression, **5-Axis Tactical Radar Chart** (`STR / VIT / AGI / END / FOC` driven strictly by real PRs & volume), full-screen cinematic `[ LEVEL UP ]` / `[ RANK PROMOTION ]` / `[ NEW PR ]` / `[ QUEST CLEARED ]` overlays, unlockable **Hunter Titles**, and **14 System Achievements**
+            - **Interactive Calisthenics Skill Trees**: Visual 4-branch progression trees (**Push / Pull / Legs / Core**, 20 nodes) with live mastery tracking and 1-tap launch into each movement's grounded 3D biomechanical demo
+            - **Multi-Mode Combat Arena & Instant Dungeon Gates**: 5 built-in conditioning/boss timers (EMOM, AMRAP, Tabata Inferno, and S-Rank **Red Gate: Monarch's 100**) with live rep counters & Stop/Abort safety, built-in **Isometric Hold Timer** for Planks, **Quick Exercise Swap**, searchable **20-Move Codex Freestyle Logger**, and a persistent cross-tab **Background-Safe Rest Timer** with OS completion notifications
+            - **Analytics, Readiness & Head-to-Head Rivals**: Morning **Biometric Readiness Scan** radial gauge, **84-Day Activity Consistency Heatmap**, **7-Day Volume Bar Chart**, chronological **Combat History Log**, private body-weight tracker, and **Head-to-Head Rival PR Comparison**
+            - **Update-Safe Schema v4 Migration**: Automatically preserves all v1.x profiles, PRs, streaks, and challenges with retroactive XP calibration
           files: dist/SoloSystem-v${{ steps.ver.outputs.app_version }}-android.apk
           make_latest: true
         env:

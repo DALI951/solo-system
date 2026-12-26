@@ -578,7 +578,7 @@ class SoloRepository extends ChangeNotifier {
     await _persist();
     showBanner(
       'READINESS CALIBRATED',
-      '${effectiveReadinessPct}% — ${todayReadiness!.statusLabel}',
+      '$effectiveReadinessPct% — ${todayReadiness!.statusLabel}',
       violet: false,
     );
     notifyListeners();
