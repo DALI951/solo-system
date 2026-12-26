@@ -1,7 +1,7 @@
 name: solo_system
-description: "Solo System — AI-assisted bodyweight & calisthenics progression app with cinema 20-muscle 3D anatomy, accurate per-exercise animations, Google Sign-In, real friend challenges & background auto-updater."
+description: "Solo System — Ultimate Monarch HUD calisthenics & bodyweight progression app with 20-muscle 3D anatomy, RPG Hunter Status, interactive Skill Trees, Dungeon Raid timers, Google Sign-In, cloud Rivals & background auto-updater."
 publish_to: 'none'
-version: 1.3.0+4
+version: 2.0.0+5
 
 environment:
   sdk: ^3.13.4
@@ -35,3 +35,26 @@ flutter:
     - assets/viewer/ttf/skins/
     - assets/viewer/ttf/clips/
     - assets/viewer/ttf/equipment/
+  fonts:
+    - family: Rajdhani
+      fonts:
+        - asset: assets/fonts/Rajdhani-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Rajdhani-Bold.ttf
+          weight: 700
+    - family: ChakraPetch
+      fonts:
+        - asset: assets/fonts/ChakraPetch-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/ChakraPetch-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/ChakraPetch-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/ChakraPetch-Bold.ttf
+          weight: 700
+    - family: JetBrainsMono
+      fonts:
+        - asset: assets/fonts/JetBrainsMono-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/JetBrainsMono-Bold.ttf
+          weight: 700
