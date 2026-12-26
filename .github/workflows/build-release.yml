@@ -71,14 +71,19 @@ jobs:
       - name: Verify APK is signed with permanent release certificate (never Android Debug)
         run: |
           APK_PATH="build/app/outputs/flutter-apk/app-release.apk"
-          CERT_INFO=$(keytool -printcert -jarfile "$APK_PATH")
+          APKSIGNER=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name "apksigner" | sort -V | tail -n 1)
+          if [ -z "$APKSIGNER" ]; then
+            echo "FATAL: apksigner not found in Android SDK build-tools!"
+            exit 1
+          fi
+          CERT_INFO=$("$APKSIGNER" verify --print-certs "$APK_PATH")
           echo "$CERT_INFO"
           if echo "$CERT_INFO" | grep -qi "CN=Android Debug"; then
             echo "FATAL: Built APK is signed with Android Debug key! Aborting release."
             exit 1
           fi
-          if ! echo "$CERT_INFO" | grep -qi "SHA256:"; then
-            echo "FATAL: Built APK is unsigned! Aborting release."
+          if ! echo "$CERT_INFO" | grep -qi "SHA-256 digest:"; then
+            echo "FATAL: Built APK signature missing SHA-256 digest! Aborting release."
             exit 1
           fi
 
